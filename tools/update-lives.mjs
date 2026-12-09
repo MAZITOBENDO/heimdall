@@ -231,9 +231,6 @@ const CAM_SOURCES = {
     return n;
   },
   // Ontario 511 — caméras des autoroutes de l'Ontario.
-  // Plateformes « 511 » ouvertes (Ontario, Alberta) — images mises à jour toutes les 1 à 5 min.
-  ontario: () => five11('https://511on.ca/api/v2/get/cameras?format=json&lang=en', 'on', 'Ontario', -5, '511 Ontario', 'https://511on.ca/'),
-  alberta: () => five11('https://511.alberta.ca/api/v2/get/cameras?format=json&lang=en', 'ab', 'Alberta', -7, '511 Alberta', 'https://511.alberta.ca/'),
   // Londres — Transport for London JamCams (~900), image + court clip vidéo toutes les ~5 min.
   london: async () => {
     const j = await getJSON('https://api.tfl.gov.uk/Place/Type/JamCam');
