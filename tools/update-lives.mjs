@@ -1,20 +1,29 @@
 // HEIMDALL — robot des directs.
-// Cherche les directs YouTube de chaque filtre et de chaque ville du mur, vérifie qu'ils tournent,
+// Trouve les directs YouTube de chaque filtre et de chaque ville du mur, vérifie qu'ils tournent,
 // et écrit lives.json à côté de index.html. La page lit ce fichier : les visiteurs n'ont besoin
 // d'aucune clé et ne consomment aucun quota.
 //
+// Deux sources de directs :
+//  1. la recherche YouTube (quota « Search Queries » très limité par jour) ;
+//  2. les chaînes de webcams déjà connues : leurs dernières vidéos sont lues sans recherche
+//     (1 unité par chaîne), ce qui donne des centaines de directs en plus. Chaque direct trouvé
+//     ainsi est rangé dans les filtres dont il contient les mots-clés.
+//
 // Lancement : YT_API_KEY=… node tools/update-lives.mjs   (Node 18 ou plus)
-// Quota : chaque recherche coûte 100 unités (10 000 par jour) ; la vérification ~1 unité pour 50 vidéos.
-// Le robot revérifie tout à chaque passage et ne relance une recherche que lorsqu'elle est vieille
-// de plus de 20 h ou qu'il ne reste presque plus de directs. Il s'arrête net si le quota est épuisé
-// et garde alors les résultats précédents.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 
 const KEY = process.env.YT_API_KEY;
 if (!KEY) { console.error('YT_API_KEY manquante.'); process.exit(1); }
 const MAX_SEARCHES = +(process.env.MAX_SEARCHES || 25);
+const MAX_CRAWL = +(process.env.MAX_CRAWL || 150);          // chaînes lues par passage
+const CRAWL_EVERY = 3 * 3600 * 1000;                        // relire une chaîne toutes les 3 h
 const OLD = 20 * 3600 * 1000, RETRY_EMPTY = 2 * 3600 * 1000;
+
+// Chaînes de webcams en direct connues pour démarrer (une poignée invalide ne coûte qu'une unité).
+const SEED_HANDLES = ['EarthCam', 'SkylineWebcams', 'exploreorg', 'VirtualRailfan', 'africam', 'SeeTheView',
+  'webcamtaxi', 'ipcamlive', 'NASA', 'LiveFromIceland', 'RailCamNetherlands', 'BigJetTV', 'AirlineVideosLive',
+  'ozolio', 'camstreamer', 'WebcamsdeMexico', 'LiveCamsJapan', 'TokyoCam', 'NeverSeenCam', 'dutchtrainspotter'];
 
 // Les filtres et les villes sont lus directement dans index.html : une seule source.
 const html = readFileSync('index.html', 'utf8');
@@ -24,88 +33,231 @@ const grab = (name) => {
   return vm.runInNewContext('(' + m[1] + ')');
 };
 const CAMS = grab('CAMS'), LIVE = grab('LIVE'), FILTERS = grab('FILTERS');
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const STOP = new Set(['live', 'cam', 'cams', 'camera', 'webcam', 'stream', 'the', 'and', 'from', 'new']);
+
+// Pour chaque requête : nombre de résultats et mots-clés servant à ranger les directs des chaînes.
 const queries = new Map();
-for (const k of CAMS) queries.set((LIVE[k[0]] || k[0]) + ' live cam', 6);
-for (const [, q] of FILTERS) queries.set(q, 50);
+for (const k of CAMS) {
+  const q = (LIVE[k[0]] || k[0]) + ' live cam';
+  queries.set(q, { max: 6, phrases: [norm(LIVE[k[0]] || k[0]), norm(k[0])] });
+}
+for (const [label, q] of FILTERS) {
+  const words = new Set([norm(label), ...norm(q).split(/[^a-z0-9]+/)].filter((w) => w.length > 2 && !STOP.has(w)));
+  queries.set(q, { max: 50, words: [...words] });
+}
+const matches = (v, spec) => {
+  const t = ' ' + norm(v.title + ' ' + v.channel).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  if (spec.phrases) return spec.phrases.some((p) => t.includes(' ' + p.replace(/[^a-z0-9]+/g, ' ').trim() + ' '));
+  return spec.words.some((w) => t.includes(' ' + w) );
+};
 
+// ---- État précédent (compatible avec l'ancien format)
 const prev = existsSync('lives.json') ? JSON.parse(readFileSync('lives.json', 'utf8')) : {};
-const sets = prev.sets || {}, meta = prev.meta || {};
-for (const q of Object.keys(sets)) if (!queries.has(q)) { delete sets[q]; delete meta[q]; }
+const videos = {}; // id -> { title, channel, ch, viewers }
+const unpack = (x) => (typeof x === 'string' ? (prev.videos && prev.videos[x] ? { id: x, ...prev.videos[x] } : null) : x);
+const found = {};  // requête -> [id] (résultats de recherche)
+for (const [q, list] of Object.entries(prev.found || prev.sets || {})) {
+  if (q === '*') continue;
+  found[q] = [];
+  for (const x of list) { const v = unpack(x); if (v) { videos[v.id] = { title: v.title, channel: v.channel, ch: v.ch || '', viewers: v.viewers || 0 }; found[q].push(v.id); } }
+}
+let extra = [];
+for (const x of prev.extra || (prev.sets && prev.sets['*']) || []) { const v = unpack(x); if (v) { videos[v.id] = { title: v.title, channel: v.channel, ch: v.ch || '', viewers: v.viewers || 0 }; extra.push(v.id); } }
+const meta = prev.meta || {}, channels = prev.channels || {}, handles = prev.handles || {};
+for (const q of Object.keys(found)) if (!queries.has(q)) { delete found[q]; delete meta[q]; }
 
-const api = async (path, params) => {
+// ---- API
+let units = 0;
+const api = async (path, params, cost = 1) => {
   const url = 'https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...params, key: KEY });
   for (let n = 0; ; n++) {
     const r = await fetch(url);
     const j = await r.json().catch(() => ({ error: { message: 'réponse illisible (' + r.status + ')' } }));
-    if (!j.error) return j;
+    if (!j.error) { units += cost; return j; }
     const why = ((j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || '') + ' ' + (j.error.message || '');
     if (/quota|dailyLimit|per day/i.test(why)) { const e = new Error('quota : ' + why.trim()); e.quota = true; throw e; }
+    if (r.status === 404 || /playlistNotFound|notFound/i.test(why)) { const e = new Error('introuvable'); e.missing = true; throw e; }
     if (n >= 3 || /key|referer|forbidden/i.test(why)) throw new Error(why.trim());
     await new Promise((res) => setTimeout(res, 1500 * (n + 1)));
   }
 };
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9|]+/g, '');
 
-// Garde les vidéos réellement en direct et intégrables, les plus regardées d'abord.
-async function verify(list) {
-  const out = [];
-  for (let i = 0; i < list.length; i += 50) {
-    const chunk = list.slice(i, i + 50);
-    const j = await api('videos', { part: 'liveStreamingDetails,status', id: chunk.map((v) => v.id).join(','), maxResults: '50' });
-    const m = new Map((j.items || []).map((it) => [it.id, it]));
-    for (const v of chunk) {
-      const it = m.get(v.id); if (!it) continue;
-      const L = it.liveStreamingDetails || {};
-      if (L.actualEndTime || !L.actualStartTime || (it.status && it.status.embeddable === false)) continue;
-      out.push({ ...v, viewers: +L.concurrentViewers || 0 });
+// Garde les vidéos réellement en direct et intégrables (1 unité pour 50 vidéos) et note leur chaîne.
+async function verify(ids) {
+  const alive = new Set();
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const j = await api('videos', { part: 'snippet,liveStreamingDetails,status', id: chunk.join(','), maxResults: '50' });
+    for (const it of j.items || []) {
+      const L = it.liveStreamingDetails || {}, sn = it.snippet || {};
+      if (L.actualEndTime || !L.actualStartTime || sn.liveBroadcastContent !== 'live' || (it.status && it.status.embeddable === false)) continue;
+      videos[it.id] = { title: sn.title || '', channel: sn.channelTitle || '', ch: sn.channelId || '', viewers: +L.concurrentViewers || 0 };
+      alive.add(it.id);
+      if (sn.channelId && !channels[sn.channelId]) channels[sn.channelId] = { title: sn.channelTitle || '', t: 0, n: 0 };
     }
   }
-  return out.sort((a, b) => b.viewers - a.viewers);
+  return alive;
 }
 async function search(q, max) {
-  const j = await api('search', { part: 'snippet', type: 'video', eventType: 'live', videoEmbeddable: 'true', maxResults: String(max), q });
-  const seen = new Set(), vs = [];
+  const j = await api('search', { part: 'snippet', type: 'video', eventType: 'live', videoEmbeddable: 'true', maxResults: String(max), q }, 100);
+  const seen = new Set(), ids = [];
   for (const it of j.items || []) {
     if (!it.id || !it.id.videoId) continue;
-    const v = { id: it.id.videoId, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle) };
-    const k = norm(v.channel + '|' + v.title);
-    if (seen.has(v.id) || seen.has(k)) continue;
-    seen.add(v.id); seen.add(k); vs.push(v);
+    const k = norm(decode(it.snippet.channelTitle) + '|' + decode(it.snippet.title)).replace(/[^a-z0-9|]+/g, '');
+    if (seen.has(it.id.videoId) || seen.has(k)) continue;
+    seen.add(it.id.videoId); seen.add(k); ids.push(it.id.videoId);
   }
-  return verify(vs);
+  const alive = await verify(ids);
+  return ids.filter((id) => alive.has(id));
 }
 
-let units = 0, searches = 0, stopped = '';
-// 1) Revérifie tout ce qui est déjà connu (peu coûteux).
-const known = [...new Map(Object.values(sets).flat().map((v) => [v.id, v])).values()];
+const notes = [];
+const byViewers = (a, b) => (videos[b].viewers || 0) - (videos[a].viewers || 0);
+
+// 1) Revérifie tout ce qui est déjà connu.
 try {
-  const alive = new Map((await verify(known)).map((v) => [v.id, v]));
-  units += Math.ceil(known.length / 50);
-  for (const q of Object.keys(sets)) sets[q] = sets[q].filter((v) => alive.has(v.id)).map((v) => alive.get(v.id)).sort((a, b) => b.viewers - a.viewers);
-} catch (e) { stopped = 'vérification : ' + e.message; }
+  const known = [...new Set([...Object.values(found).flat(), ...extra])];
+  const alive = await verify(known);
+  for (const q of Object.keys(found)) found[q] = found[q].filter((id) => alive.has(id)).sort(byViewers);
+  extra = extra.filter((id) => alive.has(id));
+} catch (e) { notes.push('vérification : ' + e.message); }
 
-// 2) Relance les recherches manquantes, vieilles ou presque vides, les plus urgentes d'abord.
+// 2) Recherches (les plus urgentes d'abord), tant que le quota de recherche le permet.
+let searches = 0, searchStop = '';
 const now = Date.now();
-const todo = [...queries].map(([q, max]) => {
-  const n = (sets[q] || []).length, t = (meta[q] && meta[q].searched) || 0;
-  const low = n < Math.max(2, Math.ceil(max / 4));
+const todo = [...queries].map(([q, spec]) => {
+  const n = (found[q] || []).length, t = (meta[q] && meta[q].searched) || 0;
+  const low = n < Math.max(2, Math.ceil(spec.max / 4));
   const due = !t || now - t > OLD || (low && now - t > (n ? RETRY_EMPTY / 2 : RETRY_EMPTY));
-  return { q, max, n, t, due, score: !t ? 0 : n === 0 ? 1 : low ? 2 : 3 };
+  return { q, max: spec.max, n, t, due, score: !t ? 0 : n === 0 ? 1 : low ? 2 : 3 };
 }).filter((x) => x.due).sort((a, b) => a.score - b.score || a.t - b.t);
-
 for (const x of todo) {
-  if (stopped || searches >= MAX_SEARCHES) break;
+  if (searchStop || searches >= MAX_SEARCHES) break;
+  try { found[x.q] = await search(x.q, x.max); searches++; meta[x.q] = { searched: Date.now() }; console.log(`✓ recherche « ${x.q} » : ${found[x.q].length}`); }
+  catch (e) { searchStop = e.message; }
+}
+if (searchStop) notes.push('recherche arrêtée : ' + searchStop.slice(0, 120));
+
+// 3) Chaînes de départ (résolues une fois par semaine).
+for (const h of SEED_HANDLES) {
+  if (handles[h] && now - handles[h].t < 7 * 86400000) continue;
   try {
-    sets[x.q] = await search(x.q, x.max); searches++; units += 100 + 1;
-    meta[x.q] = { searched: Date.now() };
-    console.log(`✓ ${x.q} : ${sets[x.q].length} directs`);
-  } catch (e) { stopped = x.q + ' : ' + e.message; }
+    const j = await api('channels', { part: 'snippet', forHandle: '@' + h });
+    const it = (j.items || [])[0];
+    handles[h] = { id: it ? it.id : '', t: Date.now() };
+    if (it && !channels[it.id]) channels[it.id] = { title: it.snippet.title, t: 0, n: 0 };
+  } catch (e) { if (e.quota) { notes.push('chaînes : ' + e.message.slice(0, 80)); break; } handles[h] = { id: '', t: Date.now() }; }
 }
 
-const total = new Set(Object.values(sets).flat().map((v) => v.id)).size;
-// Rien trouvé du tout (quota du jour épuisé dès le départ) : on ne publie pas de liste vide.
-if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, sets, meta }) + '\n');
-console.log(`${total} directs différents · ${searches} recherches · ~${units} unités${stopped ? ' · arrêt : ' + stopped : ''}`);
-// Le quota épuisé n'est pas une panne : le robot réessaiera à l'heure suivante.
-if (stopped && !total && !/quota/.test(stopped)) process.exit(1);
+// 4) Lecture des chaînes : leurs 50 dernières vidéos, dont les directs en cours. Sans recherche.
+let crawled = 0;
+const newIds = new Set();
+const order = Object.entries(channels).filter(([, c]) => now - (c.t || 0) > CRAWL_EVERY && !c.dead)
+  .sort((a, b) => (a[1].t || 0) - (b[1].t || 0) || (b[1].n || 0) - (a[1].n || 0));
+for (const [id, c] of order) {
+  if (crawled >= MAX_CRAWL) break;
+  try {
+    const j = await api('playlistItems', { part: 'contentDetails', playlistId: 'UU' + id.slice(2), maxResults: '50' });
+    for (const it of j.items || []) { const vid = it.contentDetails && it.contentDetails.videoId; if (vid && !videos[vid]) newIds.add(vid); }
+    c.t = Date.now(); crawled++;
+  } catch (e) {
+    if (e.quota) { notes.push('lecture des chaînes : ' + e.message.slice(0, 80)); break; }
+    c.t = Date.now(); if (e.missing) c.dead = true;
+  }
+}
+let added = 0;
+try {
+  const alive = await verify([...newIds]);
+  for (const id of alive) if (!extra.includes(id)) { extra.push(id); added++; }
+} catch (e) { notes.push('vérification des chaînes : ' + e.message.slice(0, 80)); }
+for (const c of Object.values(channels)) c.n = 0;
+for (const id of extra) { const ch = videos[id] && videos[id].ch; if (ch && channels[ch]) channels[ch].n++; }
+extra.sort(byViewers);
+
+// 5) Caméras publiques hors YouTube : caméras de circulation publiées en données ouvertes par les
+//    villes et les États (images rafraîchies en continu, parfois de la vraie vidéo). Jamais de caméras
+//    privées : seulement des flux publiés pour être regardés.
+const getJSON = async (url) => {
+  const r = await fetch(url, { headers: { 'User-Agent': 'heimdall-robot (github actions)', Accept: 'application/json' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+};
+const cams = {}, sources = {};
+const CAM_SOURCES = {
+  // New York City DOT — ~900 caméras, image mise à jour toutes les 1 à 2 s.
+  nyc: async () => {
+    const j = await getJSON('https://webcams.nyctmc.org/api/cameras');
+    const list = Array.isArray(j) ? j : j.cameras || j.data || [];
+    let n = 0;
+    for (const c of list) {
+      if (!c || !c.id || c.isOnline === false || c.isOnline === 'false') continue;
+      cams['nyc:' + c.id] = { name: c.name || 'Caméra', place: (c.area ? c.area + ', ' : '') + 'New York', img: c.imageUrl || 'https://webcams.nyctmc.org/api/cameras/' + c.id + '/image', tz: -5, every: 3000, src: 'NYC DOT', page: 'https://webcams.nyctmc.org/' };
+      n++;
+    }
+    return n;
+  },
+  // Caltrans (Californie) — milliers de caméras, beaucoup avec un flux vidéo HLS.
+  caltrans: async () => {
+    let n = 0; const errs = [];
+    for (let d = 1; d <= 12; d++) {
+      const dd = String(d).padStart(2, '0');
+      try {
+        const j = await getJSON('https://cwwp2.dot.ca.gov/data/d' + d + '/cctv/cctvStatusD' + dd + '.json');
+        for (const e of j.data || []) {
+          const c = e.cctv; if (!c || String(c.inService) !== 'true') continue;
+          const im = c.imageData || {}, st = im.static || {}, loc = c.location || {};
+          const img = st.currentImageURL; if (!img) continue;
+          cams['ca:' + d + ':' + c.index] = { name: loc.locationName || 'Caméra', place: (loc.nearbyPlace || loc.county || '') + (loc.nearbyPlace || loc.county ? ', ' : '') + 'Californie', img, hls: im.streamingVideoURL && /^https:/.test(im.streamingVideoURL) ? im.streamingVideoURL : '', tz: -8, every: 15000, src: 'Caltrans', page: 'https://cwwp2.dot.ca.gov/vm/iframemap.htm' };
+          n++;
+        }
+      } catch (e) { errs.push('D' + dd + ' ' + e.message); }
+    }
+    if (!n && errs.length) throw new Error(errs.slice(0, 3).join(', '));
+    return n;
+  },
+  // Ontario 511 — caméras des autoroutes de l'Ontario.
+  ontario: async () => {
+    const j = await getJSON('https://511on.ca/api/v2/get/cameras');
+    let n = 0;
+    for (const c of Array.isArray(j) ? j : []) {
+      const views = c.Views || [{ Url: c.Url }];
+      views.forEach((v, i) => {
+        if (!v || !v.Url || (v.Status && !/enabled|active/i.test(v.Status))) return;
+        cams['on:' + (c.Id || c.ID) + ':' + i] = { name: c.Location || c.Name || c.Description || 'Caméra', place: (c.Roadway ? c.Roadway + ', ' : '') + 'Ontario', img: v.Url, tz: -5, every: 30000, src: '511 Ontario', page: 'https://511on.ca/' };
+        n++;
+      });
+    }
+    return n;
+  }
+};
+for (const [name, fn] of Object.entries(CAM_SOURCES)) {
+  try { sources[name] = await fn(); } catch (e) { sources[name] = 'erreur : ' + String(e.message).slice(0, 120); }
+}
+const camIds = Object.keys(cams);
+
+// 6) Range chaque direct des chaînes dans les filtres et les villes dont il contient les mots-clés.
+const sets = {};
+for (const [q, spec] of queries) {
+  const ids = [...(found[q] || [])];
+  const have = new Set(ids);
+  for (const id of extra) if (!have.has(id) && matches({ title: videos[id].title, channel: videos[id].channel }, spec)) { ids.push(id); have.add(id); }
+  ids.sort(byViewers);
+  // Caméras publiques : toutes dans Trafic ; New York aussi dans Rue et Ville ; les autres selon leurs mots-clés.
+  if (spec.words) for (const id of camIds) {
+    const c = cams[id];
+    if (/traffic/.test(q) || (/^nyc:/.test(id) && /street|city/.test(q)) || matches({ title: c.name, channel: c.place }, spec)) ids.push(id);
+  }
+  sets[q] = ids;
+}
+sets['*'] = extra;
+sets['*cams'] = camIds;
+
+const used = new Set(Object.values(sets).flat());
+const outVideos = {};
+for (const id of used) if (videos[id]) outVideos[id] = videos[id];
+const total = used.size;
+if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, youtube: Object.keys(outVideos).length, sources, videos: outVideos, cams, sets, found, extra, meta, channels, handles }) + '\n');
+console.log(`${total} directs différents (${Object.keys(outVideos).length} YouTube, ${camIds.length} caméras publiques ${JSON.stringify(sources)}) · ${searches} recherches · ${crawled} chaînes lues (+${added}) · ${Object.keys(channels).length} chaînes connues · ~${units} unités${notes.length ? ' · ' + notes.join(' · ') : ''}`);
+if (!total && notes.some((n) => !/quota/.test(n))) process.exit(1);

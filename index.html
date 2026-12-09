@@ -40,6 +40,8 @@ button,input{font-family:inherit}
 #sel .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:max(100vw,177.78vh);height:calc(max(100vw,177.78vh) * .5625 + 260px);transform:translate(-50%,-50%)}
 @keyframes pulse{50%{opacity:.35}}
 .snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cam .snap{transition:opacity .35s ease}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000}
 .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px);pointer-events:none}
 .lbl{position:absolute;top:calc(8px * var(--iz,1));left:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 0;max-width:calc(var(--w,379px) * var(--z,1) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;font:11px var(--f-mach);color:#fff;background:var(--tc)}
 .tile:hover .lbl{background:#fff;color:#111}
@@ -250,7 +252,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 30;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 30, CAM_BUDGET = 60;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -310,7 +312,13 @@ let quotaHit = false;
 let shared = null;
 const sharedP = fetch('lives.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
   .then((j) => { if (j && j.sets) shared = j; });
-const sharedSet = (query) => (shared && Object.prototype.hasOwnProperty.call(shared.sets, query) ? shared.sets[query].map((v) => Object.assign({}, v)) : null);
+const sharedObj = (x) => {
+  if (typeof x !== 'string') return Object.assign({}, x);
+  if (shared.cams && shared.cams[x]) return Object.assign({ id: x, cam: true }, shared.cams[x]);
+  if (shared.videos && shared.videos[x]) return Object.assign({ id: x }, shared.videos[x]);
+  return null;
+};
+const sharedSet = (query) => (shared && Object.prototype.hasOwnProperty.call(shared.sets, query) ? shared.sets[query].map(sharedObj).filter(Boolean) : null);
 // Une recherche YouTube coûte cher (quota « Search Queries » par jour) : on garde les résultats 7 jours
 // et on se contente de revérifier toutes les 30 min quels directs tournent encore (1 unité pour 50 vidéos).
 function checkLive(list) {
@@ -328,7 +336,11 @@ let poolP = null;
 function livePool() {
   if (!poolP) {
     const seen = new Set(), all = [];
-    if (shared) for (const k of Object.keys(shared.sets)) for (const v of shared.sets[k]) if (!seen.has(v.id)) { seen.add(v.id); all.push(Object.assign({}, v)); }
+    const camsLast = [];
+    if (shared) for (const k of Object.keys(shared.sets)) for (const x of shared.sets[k]) {
+      const v = sharedObj(x); if (!v || seen.has(v.id)) continue; seen.add(v.id); (v.cam ? camsLast : all).push(v);
+    }
+    all.push(...camsLast); // les directs YouTube d'abord (au centre), puis les caméras publiques
     const fromShared = all.length;
     for (const k of Object.keys(cache)) for (const v of cache[k].vs || []) if (!seen.has(v.id)) { seen.add(v.id); all.push(v); }
     // Les directs du robot sont déjà vérifiés ; seuls ceux gardés dans ce navigateur sont revérifiés (et seulement avec une clé).
@@ -508,11 +520,60 @@ function mountPlayer(box, vs, opts) {
   return () => { killed = true; clear(); release(); veil.remove(); };
 }
 
+/* ---- Caméras publiques (hors YouTube) : image rafraîchie en continu, ou flux vidéo HLS en grand ---- */
+let hlsP = null;
+const hlsLib = () => hlsP || (hlsP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js'; sc.onload = () => (window.Hls ? res(window.Hls) : rej(new Error('hls'))); sc.onerror = rej; document.head.appendChild(sc); }));
+function mountCam(box, cam, opts) {
+  let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null;
+  const veil = document.createElement('div'); veil.className = 'veil';
+  const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA CAMÉRA…'; veil.appendChild(vt);
+  box.insertBefore(veil, box.firstChild);
+  const wrap = document.createElement('div'); wrap.className = 'yt cam'; box.insertBefore(wrap, veil);
+  const reveal = () => { if (shown || killed) return; shown = true; veil.classList.add('off'); if (opts.onPlay) opts.onPlay(); };
+  const stopVideo = () => { clearTimeout(timer); if (hls) { try { hls.destroy(); } catch (_) {} hls = null; } if (video) { video.remove(); video = null; } };
+  const images = () => {
+    stopVideo(); if (killed) return;
+    const a = new Image(), b = new Image(); let front = a;
+    for (const im of [a, b]) { im.className = 'snap'; im.alt = ''; im.style.opacity = 0; wrap.appendChild(im); }
+    const next = () => {
+      if (killed) return;
+      const back = front === a ? b : a;
+      back.onload = () => { if (killed) return; back.style.opacity = 1; front.style.opacity = 0; front = back; fails = 0; reveal(); timer = setTimeout(next, cam.every || 5000); };
+      back.onerror = () => { if (killed) return; fails++; if (!shown && fails >= 2) { kill(); opts.onFail(); } else timer = setTimeout(next, 8000); };
+      back.src = camImg(cam);
+    };
+    next();
+  };
+  const videoMode = () => {
+    video = document.createElement('video'); video.muted = true; video.autoplay = true; video.playsInline = true; video.setAttribute('playsinline', '');
+    wrap.appendChild(video);
+    video.addEventListener('playing', reveal, { once: true });
+    video.addEventListener('error', images, { once: true });
+    timer = setTimeout(() => { if (!shown) images(); }, 12000);
+    if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = cam.hls; video.play().catch(() => {}); }
+    else hlsLib().then((Hls) => {
+      if (killed || !video) return;
+      if (!Hls.isSupported()) return images();
+      hls = new Hls({ lowLatencyMode: true }); hls.loadSource(cam.hls); hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => video && video.play().catch(() => {}));
+      hls.on(Hls.Events.ERROR, (_, data) => { if (data && data.fatal) images(); });
+    }).catch(images);
+  };
+  const kill = () => { killed = true; stopVideo(); wrap.remove(); veil.remove(); };
+  if (cam.hls && opts.video) videoMode(); else images();
+  return kill;
+}
+
 /* ---- Mur ---- */
-const headerH = () => document.querySelector('header').getBoundingClientRect().height;
+let hhC = 0;
+const headerH = () => hhC || (hhC = document.querySelector('header').getBoundingClientRect().height);
 function addVid(v, cat, query) {
   if (taken.has(v.id) || deadOnes.has(v.id)) return null;
   taken.add(v.id);
+  if (v.cam) {
+    const it = { key: 'v:' + v.id, d: { cam: v, city: v.name, country: v.place, cat: cat === 'DIRECT' ? 'CAMÉRA PUBLIQUE · ' + v.src : cat, off: v.tz === undefined ? null : v.tz, query: v.name }, alts: [], state: 'ok' };
+    items.push(it); return it;
+  }
   const it = { key: 'v:' + v.id, d: { yt: true, vid: v, city: shortTitle(v.title), country: v.channel, cat, off: guessOff(v.title + ' ' + v.channel), query: query || v.title }, alts: [], state: 'ok' };
   items.push(it); return it;
 }
@@ -593,18 +654,35 @@ function layout() {
   // Les premières cases (villes, directs les plus regardés) au centre, les suivantes autour.
   slots.sort((p1, p2) => p1.d - p2.d || p1.a - p2.a);
   vis.forEach((it, k) => {
-    const sl = slots[k], fresh = !it.t;
-    if (fresh) it.t = makeTile(it);
-    const t = it.t; t.x = sl.x; t.y = sl.y; t.w = sl.w;
-    t.el.style.width = (sl.w - 1) + 'px'; t.el.style.setProperty('--w', sl.w + 'px'); t.el.style.setProperty('--tw', Math.max(sl.w, 379) + 'px');
-    t.el.style.transform = 'translate(' + sl.x + 'px,' + sl.y + 'px)';
-    if (fresh) world.appendChild(t.el);
+    it.s = slots[k];
+    if (it.t) placeTile(it.t, it.s);
   });
   // Tant qu'on n'a pas zoomé soi-même, le mur garde le zoom habituel (au moins de quoi remplir l'écran).
   const zm = zMinNow(), want = userZoomed ? Math.max(z, zm) : Math.max(wantZ, zm);
   if (Math.abs(z - want) > 1e-6 && !zAnim) { z = zt = want; zoomVars(); settleZoom(); }
   else if (zt < zm) zt = zm;
   updateCount(); render();
+}
+function placeTile(t, sl) {
+  t.x = sl.x; t.y = sl.y; t.w = sl.w;
+  t.el.style.width = (sl.w - 1) + 'px'; t.el.style.setProperty('--w', sl.w + 'px'); t.el.style.setProperty('--tw', Math.max(sl.w, 379) + 'px');
+  t.el.style.transform = 'translate(' + sl.x + 'px,' + sl.y + 'px)';
+}
+// Seules les cases visibles (et un peu autour) existent dans la page : le mur reste fluide avec des milliers de directs.
+let syncQ = 0;
+function sync() {
+  syncQ = 0;
+  const m = 160 / z + 200, wx0 = -ox / z - m, wx1 = (innerWidth - ox) / z + m, wy0 = -oy / z - m, wy1 = (innerHeight - oy) / z + m;
+  let made = 0, more = false;
+  for (const it of items) {
+    if (it.state === 'gone' || !it.s) continue;
+    const s = it.s, near = s.x + s.w > wx0 && s.x < wx1 && s.y + H0 > wy0 && s.y < wy1;
+    if (near && !it.t) {
+      if (made >= 250) { more = true; continue; }
+      it.t = makeTile(it); placeTile(it.t, s); world.appendChild(it.t.el); made++;
+    } else if (!near && it.t) { dropTile(it.t); it.t = null; }
+  }
+  if (more) syncQ = requestAnimationFrame(sync);
 }
 function stopLive(t) { if (t.kill) t.kill(); t.kill = null; t.live = false; }
 function unsnap(t) { if (t.snap) { t.snap.img.remove(); t.snap = null; } }
@@ -613,8 +691,10 @@ function gone(it) {
   if (it.state === 'gone') return;
   it.state = 'gone';
   if (it.t) { const t = it.t; it.t = null; stopLive(t); t.el.classList.add('out'); setTimeout(() => { unsnap(t); t.el.remove(); }, 400); }
-  layout();
+  // Plusieurs cases peuvent disparaître d'un coup : on ne réorganise le mur qu'une fois.
+  clearTimeout(goneT); goneT = setTimeout(layout, 350);
 }
+let goneT = 0;
 function clampView() {
   if (!grid.gw) return;
   const hh = headerH(), gx0 = ox - grid.gw / 2 * z, gx1 = ox + grid.gw / 2 * z, gy0 = oy - grid.gh / 2 * z, gy1 = oy + grid.gh / 2 * z;
@@ -625,6 +705,7 @@ function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerH
 function place() { world.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + z + ')'; }
 function render() {
   W = W0 * z; H = H0 * z; clampView(); place();
+  if (!syncQ) syncQ = requestAnimationFrame(sync);
   clearTimeout(idleTimer); idleTimer = setTimeout(stream, drag || zAnim ? 400 : 140);
 }
 function inViewT(t) {
@@ -635,6 +716,7 @@ function dist(t) { return Math.hypot(ox + (t.x + t.w / 2) * z - innerWidth / 2, 
 const cands = (t) => [t.cur || t.d.vid].concat(t.it.alts.filter((v) => !taken.has(v.id)));
 function goLive(t) {
   unsnap(t); t.live = true;
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     onPick: (v) => { t.cur = v; taken.add(v.id); },
@@ -642,7 +724,13 @@ function goLive(t) {
   });
 }
 const snapUrl = (id) => 'https://i.ytimg.com/vi/' + id + '/mqdefault_live.jpg?t=' + Math.floor(Date.now() / 60000);
+const camImg = (c) => c.img + (c.img.includes('?') ? '&' : '?') + 't=' + Date.now();
 function snapTile(t) {
+  if (t.d.cam) {
+    const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
+    img.onerror = () => gone(t.it);
+    img.src = camImg(t.d.cam); t.el.insertBefore(img, t.scan); t.snap = { v: t.d.cam, img }; return;
+  }
   const v = t.cur || t.d.vid; if (!v) return;
   const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
   img.onerror = () => { if (!img.dataset.alt) { img.dataset.alt = 1; img.src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg'; } };
@@ -651,7 +739,8 @@ function snapTile(t) {
 function stream() {
   const ts = list().map((it) => it.t).filter(Boolean);
   const vis = ts.filter((t) => t.it.state === 'ok' && inViewT(t)).sort((a, b) => dist(a) - dist(b));
-  const want = new Set(vis.slice(0, BUDGET));
+  // Lecteurs YouTube (lourds) et caméras publiques (images) ont chacun leur limite.
+  const want = new Set(vis.filter((t) => !t.d.cam).slice(0, BUDGET).concat(vis.filter((t) => t.d.cam).slice(0, CAM_BUDGET)));
   // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
   for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t)) snapTile(t); }
   for (const t of vis) {
@@ -659,7 +748,7 @@ function stream() {
     else if (!t.snap) snapTile(t);
   }
 }
-setInterval(() => { for (const it of list()) if (it.t && it.t.snap) it.t.snap.img.src = snapUrl(it.t.snap.v.id); }, 60000);
+setInterval(() => { for (const it of list()) if (it.t && it.t.snap) it.t.snap.img.src = it.d.cam ? camImg(it.d.cam) : snapUrl(it.t.snap.v.id); }, 60000);
 function recolor() {
   const BGS = THEMES[theme].bgs;
   for (const it of list()) if (it.t) { it.d.bg = BGS[hashN(it.key) % BGS.length]; it.t.el.style.background = it.d.bg; }
@@ -725,6 +814,18 @@ function openSel(tl) {
   $('selSrc').textContent = ''; const box = $('sel'); box.style.background = d.bg;
   const msg = $('selMsg'); msg.style.display = 'none'; msg.textContent = '';
   soundOn = false; box.classList.add('on'); tick();
+  if (d.cam) {
+    selKill = mountCam(box, d.cam, {
+      video: true,
+      onPlay: () => {
+        if (sel !== d) return;
+        const a = document.createElement('a'); a.href = d.cam.page || d.cam.img; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = d.cam.src + ' — ' + d.cam.name; $('selSrc').textContent = ''; $('selSrc').append('Caméra publique' + NN + ': ', a);
+      },
+      onFail: () => { if (sel !== d) return; msg.textContent = ''; failInto(msg, d, new Error('none')); }
+    });
+    $('close').focus(); return;
+  }
   Promise.resolve(cands(tl)).then((vs) => {
     if (sel !== d) return;
     selKill = mountPlayer(box, vs, {
@@ -785,16 +886,18 @@ const endDrag = (e) => {
 };
 wall.addEventListener('pointerup', endDrag);
 wall.addEventListener('pointercancel', endDrag);
-let rsT = 0; addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(layout, 150); });
+let rsT = 0; addEventListener('resize', () => { hhC = 0; clearTimeout(rsT); rsT = setTimeout(layout, 150); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel) closeSel(); });
 $('close').addEventListener('click', closeSel);
 $('sound').addEventListener('click', () => setSound(!soundOn));
 $('tBleu').addEventListener('click', () => { theme = 'bleu'; applyTheme(); recolor(); });
 $('tVert').addEventListener('click', () => { theme = 'vert'; applyTheme(); recolor(); });
 $('random').addEventListener('click', () => {
-  const ok = list().filter((it) => it.t && it.state === 'ok'); if (!ok.length) return;
-  const t = ok[Math.floor(Math.random() * ok.length)].t;
-  ox = Math.round(innerWidth / 2 - (t.x + t.w / 2) * z); oy = Math.round((innerHeight + headerH()) / 2 - (t.y + H0 / 2) * z); render(); openSel(t);
+  const ok = list().filter((it) => it.s && it.state === 'ok'); if (!ok.length) return;
+  const it = ok[Math.floor(Math.random() * ok.length)], sl = it.s;
+  ox = Math.round(innerWidth / 2 - (sl.x + sl.w / 2) * z); oy = Math.round((innerHeight + headerH()) / 2 - (sl.y + H0 / 2) * z); render();
+  if (!it.t) { it.t = makeTile(it); placeTile(it.t, sl); world.appendChild(it.t.el); }
+  openSel(it.t);
 });
 $('center').addEventListener('click', centerView);
 $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
@@ -819,8 +922,9 @@ $('chips').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(
 let wantZ = Math.min(ZMAX, Math.max(ZMIN, +store.get('heimdall-zoom', 1) || 1)), userZoomed = false;
 let zt = wantZ, zAnim = 0, zax = 0, zay = 0, zSettle = 0, qCur = 0;
 z = zt;
-function zoomVars() {
-  world.style.setProperty('--z', z); world.style.setProperty('--iz', 1 / z);
+let zvLast = 0;
+function zoomVars(force) {
+  if (force || !zAnim || z >= 0.38 || zvLast >= 0.38) { world.style.setProperty('--z', z); world.style.setProperty('--iz', 1 / z); zvLast = z; }
   wall.classList.toggle('small', z < 0.55); wall.classList.toggle('tiny', z < 0.38);
   $('zVal').textContent = Math.round(z * 100) + NN + '%';
   $('zOut').disabled = zt <= zMinNow() + 1e-6; $('zIn').disabled = zt >= Math.max(ZMAX, zMinNow() * 2) - 1e-6;
@@ -837,7 +941,7 @@ function zoomStep() {
   z = nz; ox = zax - u * W0 * z; oy = zay - v * H0 * z;
   zoomVars(); render();
   if (z !== zt) zAnim = requestAnimationFrame(zoomStep);
-  else { zAnim = 0; ox = Math.round(ox); oy = Math.round(oy); render(); clearTimeout(zSettle); zSettle = setTimeout(settleZoom, 150); }
+  else { zAnim = 0; ox = Math.round(ox); oy = Math.round(oy); zoomVars(true); render(); clearTimeout(zSettle); zSettle = setTimeout(settleZoom, 150); }
 }
 function zoomTo(target, ax, ay) {
   userZoomed = true;
