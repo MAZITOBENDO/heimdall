@@ -282,7 +282,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 36, CAM_BUDGET = 36;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 20, CAM_BUDGET = 24;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -458,7 +458,7 @@ function ytApi() {
   });
   return ytReady;
 }
-const queue = []; let slots = 0; let SLOTS = 10;
+const queue = []; let slots = 0; let SLOTS = 6;
 function enqueue(job, first) { if (first) queue.unshift(job); else queue.push(job); pump(); }
 function pump() {
   while (slots < SLOTS && queue.length) {
@@ -724,7 +724,7 @@ function makeTile(it) {
 const visCount = (zz) => (Math.ceil(innerWidth / (W0 * zz)) + 1) * (Math.ceil((innerHeight - headerH()) / (H0 * zz)) + 1);
 function zFor(n) { let lo = 0.05, hi = 6; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (visCount(m) > n) lo = m; else hi = m; } return hi; }
 // On ne dézoome pas au-delà de ce que le navigateur peut faire jouer : tout ce qui est à l'écran est en direct.
-const MAX_ON_SCREEN = 30;
+const MAX_ON_SCREEN = 16;
 function zMinNow() {
   const live = zFor(MAX_ON_SCREEN);
   if (!grid.gw) return live;
@@ -1039,7 +1039,7 @@ addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !/i
 function bootWatch() {
   const el = $('boot'), t0 = performance.now();
   let done = false;
-  const end = () => { if (done) return; done = true; el.classList.add('off'); setTimeout(() => el.remove(), 800); SLOTS = 8; };
+  const end = () => { if (done) return; done = true; el.classList.add('off'); setTimeout(() => el.remove(), 800); SLOTS = 4; };
   el.addEventListener('click', end);
   const step = () => {
     if (done) return;
@@ -1169,9 +1169,9 @@ zoomVars(); settleZoom();
 
 // YouTube se prépare dès l'ouverture, en même temps que la liste des directs.
 ytApi();
-// À l'ouverture, des cases plus grandes : une vingtaine à l'écran, toutes en vidéo.
+// À l'ouverture, de grandes cases : une douzaine à l'écran, toutes en vidéo.
 // (On peut toujours dézoomer ensuite : les cases en plus montrent alors leur image.)
-wantZ = Math.max(wantZ, zFor(20));
+wantZ = Math.max(wantZ, zFor(12));
 applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; build(); if (!apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
 if (location.protocol === 'file:') showBanner('YouTube refuse de lire ses vidéos dans un fichier ouvert directement depuis l’ordinateur. Mettez cette page en ligne (Netlify Drop, GitHub Pages, votre site) ou servez-la en local avec « python3 -m http.server », puis ouvrez http://localhost:8000.');
 }
