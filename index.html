@@ -29,9 +29,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(-
 button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
 #wall.drag{cursor:grabbing}
-/* Cadres : quatre angles au lieu d'un rectangle (même trait de 1 px que partout) */
-#zoom::after,#colors::after,.menu::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--k),var(--k)) 0 0/var(--kl,7px) 1px,linear-gradient(var(--k),var(--k)) 0 0/1px var(--kl,7px),linear-gradient(var(--k),var(--k)) 100% 0/var(--kl,7px) 1px,linear-gradient(var(--k),var(--k)) 100% 0/1px var(--kl,7px),linear-gradient(var(--k),var(--k)) 0 100%/var(--kl,7px) 1px,linear-gradient(var(--k),var(--k)) 0 100%/1px var(--kl,7px),linear-gradient(var(--k),var(--k)) 100% 100%/var(--kl,7px) 1px,linear-gradient(var(--k),var(--k)) 100% 100%/1px var(--kl,7px);background-repeat:no-repeat}
-#zoom{--k:var(--main);--kl:5px}#colors{--k:#fff;--kl:5px}.menu{--k:#fff}
 #zoom svg{width:8px;height:8px}
 /* Pendant l'effet : fond sombre derrière le mur qui recule, le mur sur une seule couche GPU */
 #wall.lens{background:var(--ink)}
