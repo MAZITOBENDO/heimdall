@@ -17,16 +17,13 @@
 <style>
 :root{
   --main:#1A6F95;--light:#D6EEF7;--ink:#0F3F55;--tc:rgba(26,111,149,.85);
-  /* Eurostile installé sur l'ordi : la Bold seulement pour les textes en gras, la Regular pour le reste.
-     Si une graisse manque (par ex. seule la Bold est installée), ces textes passent en Saira au lieu de tout mettre en gras. */
-  --f-etiq:'H Eurostile R','Saira',sans-serif;
-  --f-etiq-b:'H Eurostile B','Saira',sans-serif;
+  /* Titres et textes : la police du site (Saira), pas l'Eurostile installée sur l'ordi. */
+  --f-etiq:'Saira',sans-serif;
+  --f-etiq-b:'Saira',sans-serif;
   --f-chif:'microgramma-extended','Microgramma Extd D','Michroma',sans-serif;
   --f-mach:'letter-gothic-std','Letter Gothic Std','IBM Plex Mono',monospace;
 }
 *{box-sizing:border-box}
-@font-face{font-family:'H Eurostile R';src:local('Eurostile'),local('Eurostile Regular'),local('Eurostile-Regular'),local('Eurostile Roman'),local('Eurostile-Roman'),local('Eurostile LT Std'),local('EurostileLTStd'),local('Eurostile Medium'),local('Eurostile-Medium'),local('EuroStyle Normal'),local('EuroStyle')}
-@font-face{font-family:'H Eurostile B';src:local('Eurostile Bold'),local('Eurostile-Bold'),local('EurostileBold'),local('Eurostile LT Std Bold'),local('EurostileLTStd-Bold'),local('EuroStyle Bold'),local('EuroStyle-Bold'),local('Eurostyle Bold')}
 b,strong,.btn,.bar2 label,.chip,#sound,.stamp,.dlg-h{font-family:var(--f-etiq-b)}
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit}
