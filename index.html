@@ -226,13 +226,13 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
   <div class="vfx vband"></div>
   <div class="vfx vvig"></div>
 </div>
-<header>
+<header class="kwoff">
   <div class="bar1">
     <div class="brand">
       <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
     </div>
     <div class="tools">
-      <button class="kwTab" id="kwTab" type="button" aria-expanded="true" aria-controls="bar2">MOTS-CLÉS</button>
+      <button class="kwTab" id="kwTab" type="button" aria-expanded="false" aria-controls="bar2">MOTS-CLÉS</button>
       <button class="burger" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
       <div class="menu" id="menu" hidden>
       <button class="btn solid" id="random">ALÉATOIRE</button>
@@ -1369,12 +1369,12 @@ $('random').addEventListener('click', () => {
 $('center').addEventListener('click', centerView);
 $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
 $('keyBtn').addEventListener('click', openKey);
-{ // Onglet MOTS-CLÉS : déplie / replie la barre (choix gardé d'une visite à l'autre)
+{ // Onglet MOTS-CLÉS : déplie / replie la barre (fermée à l arrivée)
   const hd = document.querySelector('header'), tab = $('kwTab');
-  const setKw = (open, save) => { hd.classList.toggle('kwoff', !open); tab.setAttribute('aria-expanded', open); if (save) store.set('heimdall-kw', open); hhC = 0; render(); };
-  if (store.get('heimdall-kw', true) === false) { hd.classList.add('kwoff'); tab.setAttribute('aria-expanded', false); }
-  tab.addEventListener('click', () => setKw(hd.classList.contains('kwoff'), true));
-  $('kwClose').addEventListener('click', () => setKw(false, true));
+  const setKw = (open) => { hd.classList.toggle('kwoff', !open); tab.setAttribute('aria-expanded', open); hhC = 0; render(); };
+  hd.classList.add('kwoff');
+  tab.addEventListener('click', () => setKw(hd.classList.contains('kwoff')));
+  $('kwClose').addEventListener('click', () => setKw(false));
 }
 { // Menu à trois barres
   const btn = $('menuBtn'), menu = $('menu');
