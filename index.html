@@ -119,12 +119,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 .menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px;background:var(--main);border:1px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .menu[hidden]{display:none}
-/* Loupe : déroule la barre des mots clés sous le bandeau */
-header.srch .bar2{display:flex}
 .tools{gap:8px}
-.srchBtn{width:34px;height:28px;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid #fff;cursor:pointer;color:#fff}
-.srchBtn svg{display:block}
-.srchBtn[aria-expanded="true"],.srchBtn.active{background:#fff;color:var(--main)}
 .menu .sws{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px;padding-top:10px;border-top:1px solid rgba(255,255,255,.3);font:500 9px var(--f-etiq);letter-spacing:.24em;color:rgba(255,255,255,.75)}
 .menu .sws span{margin-right:2px}
 .menu .sw{width:14px;height:14px;border-radius:50%;border:1px solid rgba(255,255,255,.6)}
@@ -138,7 +133,7 @@ header.srch .bar2{display:flex}
 a.btn{text-decoration:none}
 /* Les trois boutons du bandeau : même taille, texte centré (le décalage gauche compense l'espacement après la dernière lettre). */
 .tools .btn{box-sizing:border-box;width:124px;height:28px;padding:0 0 0 .16em;display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap}
-.bar2{position:absolute;top:100%;left:0;right:0;display:none;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 14px;box-shadow:0 8px 24px rgba(0,0,0,.2);background:var(--light);color:var(--ink);border-bottom:1px solid var(--main)}
+.bar2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 14px;background:var(--light);color:var(--ink);border-bottom:1px solid var(--main)}
 .bar2 label{font-size:10px;font-weight:700;letter-spacing:.2em;margin-right:4px}
 #chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 320px;min-width:0;padding:1px 0;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
 #chips::-webkit-scrollbar{display:none}
@@ -219,7 +214,6 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
     </div>
     <div class="tools">
-      <button class="srchBtn" id="searchBtn" type="button" aria-label="Mots clés" aria-expanded="false" aria-controls="bar2"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.3 10.3 L15 15" stroke="currentColor" stroke-width="2.2"/></svg></button>
       <button class="burger" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
       <div class="menu" id="menu" hidden>
       <button class="btn solid" id="random">ALÉATOIRE</button>
@@ -1095,7 +1089,6 @@ function chips() {
   updateCount();
 }
 function updateCount() {
-  { const sb = $('searchBtn'); if (sb) sb.classList.toggle('active', !!q.trim()); }
   const n = norm(q.trim()), found = list().length, e = $('empty');
   if (mode.kind === 'yt') {
     $('count').textContent = mode.loading ? 'RECHERCHE…' : found + (found > 1 ? ' DIRECTS' : ' DIRECT') + ' · «' + NN + mode.label.toUpperCase() + NN + '»';
@@ -1319,13 +1312,6 @@ $('keyBtn').addEventListener('click', openKey);
   menu.addEventListener('click', (e) => { if (e.target.closest('.btn')) setMenu(false); });
   document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('.tools')) setMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) setMenu(false); });
-  // Loupe : la barre des mots clés se déroule à la demande (la recherche en cours reste active quand on la referme)
-  const sb = $('searchBtn'), hd = document.querySelector('header');
-  const setSrch = (open) => { hd.classList.toggle('srch', open); sb.setAttribute('aria-expanded', open); if (open) { setMenu(false); setTimeout(() => $('q').focus(), 0); } };
-  sb.addEventListener('click', (e) => { e.stopPropagation(); setSrch(!hd.classList.contains('srch')); });
-  btn.addEventListener('click', () => setSrch(false));
-  document.addEventListener('pointerdown', (e) => { if (hd.classList.contains('srch') && !e.target.closest('header')) setSrch(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hd.classList.contains('srch')) setSrch(false); });
 }
 if (NO_YT) $('keyBtn').style.display = 'none';
 $('keyDlg').addEventListener('close', () => {
