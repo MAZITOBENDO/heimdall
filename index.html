@@ -281,7 +281,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 30, CAM_BUDGET = 30;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 36, CAM_BUDGET = 36;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -468,6 +468,16 @@ function pump() {
   }
 }
 const deadOnes = new Set();
+// Les directs qui refusent de jouer sont retenus 3 h (aussi d'une visite à l'autre) : on ne les remet plus à l'écran.
+// (Valeur enregistrée : l'heure jusqu'à laquelle on l'écarte.)
+const DEAD_KEY = 'heimdall-dead2';
+for (const [id, until] of Object.entries(store.get(DEAD_KEY, {}) || {})) if (Date.now() < until) deadOnes.add(id);
+function markDead(id, ttl = 3 * 3600e3) {
+  deadOnes.add(id);
+  const m = store.get(DEAD_KEY, {}) || {}, now = Date.now(); m[id] = now + ttl;
+  for (const k in m) if (m[k] < now) delete m[k];
+  store.set(DEAD_KEY, m);
+}
 const inUse = new Map();
 /* Un voile couvre le lecteur tant que l'image ne tourne pas : on ne voit jamais l'interface de YouTube.
    Aucun appel play/pause sur un direct en cours (YouTube afficherait son icône) : s'il coupe, on recharge sous le voile. */
@@ -504,7 +514,7 @@ function mountPlayer(box, vs, opts) {
     if (killed) return;
     cover('RECONNEXION…'); if (opts.onLost) opts.onLost();
     tries[v.id] = (tries[v.id] || 0) + 1;
-    if (same && tries[v.id] <= 2) { clear(); load(v); } else { deadOnes.add(v.id); next(); }
+    if (same && tries[v.id] <= 2) { clear(); load(v); } else { markDead(v.id); next(); }
   };
   const load = (v) => {
     if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster(v); }
@@ -543,7 +553,7 @@ function mountPlayer(box, vs, opts) {
               lost(v, false);
             }
           },
-          onError: (e) => { why = 'yt' + (e && e.data); deadOnes.add(v.id); next(); }
+          onError: (e) => { why = 'yt' + (e && e.data); markDead(v.id); next(); }
         }
       });
       try { player.getIframe().tabIndex = -1; } catch (_) {}
@@ -781,9 +791,9 @@ function render() {
   if (!syncQ) syncQ = requestAnimationFrame(sync);
   clearTimeout(idleTimer); idleTimer = setTimeout(stream, drag || zAnim ? 400 : 140);
 }
-function inViewT(t) {
+function inViewT(t, m = 0) {
   const sx = ox + t.x * z, sy = oy + t.y * z;
-  return sx + t.w * z > 0 && sx < innerWidth && sy + H > 0 && sy < innerHeight;
+  return sx + t.w * z > -m && sx < innerWidth + m && sy + H > -m && sy < innerHeight + m;
 }
 function dist(t) { return Math.hypot(ox + (t.x + t.w / 2) * z - innerWidth / 2, oy + (t.y + H0 / 2) * z - (innerHeight + headerH()) / 2); }
 const cands = (t) => [t.cur || t.d.vid].concat(t.it.alts.filter((v) => !taken.has(v.id)));
@@ -791,12 +801,13 @@ const ytPoster = (v) => 'url("' + snapUrl(v.id) + '"), url("https://i.ytimg.com/
 function goLive(t) {
   const prev = t.snap && t.snap.img.complete && t.snap.img.naturalWidth ? 'url("' + t.snap.img.src + '")' : '';
   unsnap(t); t.live = true;
-  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { poster: prev, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), poster: prev, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
-    timeout: 15000,
-    onSlow: () => { t.it.retry = Date.now() + 25000; stopLive(t); if (inViewT(t)) snapTile(t); },
+    timeout: 8000,
+    // Pas démarré à temps : ce direct cède aussitôt sa place à un direct de réserve (écarté 40 min).
+    onSlow: () => { const v = t.cur || t.d.vid; if (v) markDead(v.id, 40 * 60e3); stopLive(t); gone(t.it); },
     onPick: (v) => { t.cur = v; taken.add(v.id); },
     onFail: () => { t.live = false; t.kill = null; gone(t.it); }
   });
@@ -820,7 +831,10 @@ function stream() {
   // Lecteurs YouTube (lourds) et caméras publiques (images) ont chacun leur limite.
   // Grande vue ouverte : le mur est caché, il ne joue rien (toute la connexion va au direct choisi).
   const small = z < SPRITE_Z, now = Date.now(), ytN = sel ? 0 : small ? 4 : BUDGET, camN = sel ? 0 : small ? 8 : CAM_BUDGET;
-  const want = new Set(vis.filter((t) => !t.d.cam && !(t.it.retry > now)).slice(0, ytN).concat(vis.filter((t) => t.d.cam).slice(0, camN)));
+  // Ensuite l'anneau juste autour de l'écran (une demi-case) : en glissant, ces directs tournent déjà.
+  const ring = sel ? [] : ts.filter((t) => t.it.state === 'ok' && !inViewT(t) && inViewT(t, W * 0.6)).sort((a, b) => dist(a) - dist(b));
+  const cand = vis.concat(ring);
+  const want = new Set(cand.filter((t) => !t.d.cam && !(t.it.retry > now)).slice(0, ytN).concat(cand.filter((t) => t.d.cam).slice(0, camN)));
   // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
   for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t) && !onlySprite(t)) snapTile(t); }
   for (const t of vis) {

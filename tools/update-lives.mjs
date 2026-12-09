@@ -85,15 +85,22 @@ const api = async (path, params, cost = 1) => {
 };
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
+// Pays d'où le mur est regardé : un direct bloqué en France est écarté.
+const BLOCK_CHECK = ['FR'];
 // Garde les vidéos réellement en direct et intégrables (1 unité pour 50 vidéos) et note leur chaîne.
 async function verify(ids) {
   const alive = new Set();
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50);
-    const j = await api('videos', { part: 'snippet,liveStreamingDetails,status', id: chunk.join(','), maxResults: '50' });
+    const j = await api('videos', { part: 'snippet,liveStreamingDetails,status,contentDetails', id: chunk.join(','), maxResults: '50' });
     for (const it of j.items || []) {
       const L = it.liveStreamingDetails || {}, sn = it.snippet || {};
       if (L.actualEndTime || !L.actualStartTime || sn.liveBroadcastContent !== 'live' || (it.status && it.status.embeddable === false)) continue;
+      // Illisibles hors de YouTube pour le public visé : réservés aux adultes, privés, ou bloqués en France / en Europe.
+      const cd = it.contentDetails || {}, rr = cd.regionRestriction || {};
+      if (cd.contentRating && cd.contentRating.ytRating === 'ytAgeRestricted') continue;
+      if (it.status && it.status.privacyStatus && it.status.privacyStatus !== 'public') continue;
+      if ((rr.blocked && rr.blocked.some((c) => BLOCK_CHECK.includes(c))) || (rr.allowed && !BLOCK_CHECK.every((c) => rr.allowed.includes(c)))) continue;
       videos[it.id] = { title: sn.title || '', channel: sn.channelTitle || '', ch: sn.channelId || '', viewers: +L.concurrentViewers || 0 };
       alive.add(it.id);
       if (sn.channelId && !channels[sn.channelId]) channels[sn.channelId] = { title: sn.channelTitle || '', t: 0, n: 0 };
@@ -362,6 +369,22 @@ const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
   for (const id of Object.keys(camCheck)) if (!known.has(id)) delete camCheck[id];
   writeFileSync('cam-check.json', JSON.stringify({ cams: camCheck, bad: [...badHash].slice(-500) }) + '\n');
   sources.verif = { vérifiées: all.length, ...stat };
+}
+// 5c) Flux vidéo des caméras (Caltrans HLS) : gardés seulement s'ils répondent et autorisent la lecture
+// depuis un autre site (en-tête CORS), sinon la case reste en images.
+{
+  const withHls = Object.keys(cams).filter((id) => cams[id].hls);
+  let ok = 0;
+  await byHost(withHls, (id) => cams[id].hls, async (id) => {
+    let good = false;
+    try {
+      const r = await fetch(cams[id].hls, { signal: AbortSignal.timeout(10000), headers: { ...UA, Origin: 'https://example.github.io' } });
+      const acao = r.headers.get('access-control-allow-origin') || '';
+      good = r.ok && (acao === '*' || /github\.io/.test(acao)) && /#EXTM3U/.test((await r.text()).slice(0, 200));
+    } catch (_) {}
+    if (good) ok++; else cams[id].hls = '';
+  }, 12);
+  sources.videoDirect = ok + ' / ' + withHls.length + ' flux vidéo lisibles';
 }
 const camIds = Object.keys(cams);
 
