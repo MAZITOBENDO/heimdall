@@ -129,16 +129,14 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .burger[aria-expanded="true"] span:nth-child(1){transform:translateY(7px) rotate(45deg)}
 .burger[aria-expanded="true"] span:nth-child(2){opacity:0}
 .burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
-.menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;padding:0;background:var(--main);border:1px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;padding:0;background:var(--main);border:1px solid #fff;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 /* Rubriques du menu : pas de cadres, juste un trait entre chacune */
 .tools .menu .btn{width:auto;height:40px;padding:0 16px 0 calc(16px + .16em);border:0;background:transparent;color:#fff}
 .tools .menu .btn+.btn{border-top:1px solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
 /* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
-.kwTab{position:relative;z-index:1;height:41px;margin:-6px 0 -7px;box-sizing:border-box;padding:0 14px 1px calc(14px + .2em);display:flex;align-items:center;gap:8px;background:transparent;color:#fff;border:0;font:700 10px var(--f-etiq-b);letter-spacing:.2em;cursor:pointer}
-.kwTab[aria-expanded="true"]{background:var(--light);color:var(--ink)}
-.kwTab[aria-expanded="true"] svg{transform:rotate(180deg)}
+.kwTab{box-sizing:border-box;height:28px;margin:0;padding:1px 12px 0 calc(12px + .2em);display:flex;align-items:center;justify-content:center;color:#fff;border:0;background:linear-gradient(#fff,#fff) 0 0/7px 1px,linear-gradient(#fff,#fff) 0 0/1px 7px,linear-gradient(#fff,#fff) 100% 0/7px 1px,linear-gradient(#fff,#fff) 100% 0/1px 7px,linear-gradient(#fff,#fff) 0 100%/7px 1px,linear-gradient(#fff,#fff) 0 100%/1px 7px,linear-gradient(#fff,#fff) 100% 100%/7px 1px,linear-gradient(#fff,#fff) 100% 100%/1px 7px;background-repeat:no-repeat;font:700 10px/1 var(--f-etiq-b);letter-spacing:.2em;cursor:pointer}
 .kwClose{width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--ink);cursor:pointer;margin-left:4px}
 .kwClose:hover{color:var(--main)}
 header.kwoff .bar2{display:none}
@@ -234,7 +232,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
     </div>
     <div class="tools">
-      <button class="kwTab" id="kwTab" type="button" aria-expanded="true" aria-controls="bar2">MOTS-CLÉS<svg width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M.5 .5 L4 4 L7.5 .5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      <button class="kwTab" id="kwTab" type="button" aria-expanded="true" aria-controls="bar2">MOTS-CLÉS</button>
       <button class="burger" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
       <div class="menu" id="menu" hidden>
       <button class="btn solid" id="random">ALÉATOIRE</button>
