@@ -72,6 +72,22 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 /* Écran d'ouverture : cache le démarrage des directs, le mur apparaît d'un coup quand l'écran est plein. */
 #boot{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:var(--main);color:#fff;transition:opacity .7s ease;cursor:pointer}
 #boot.off{opacity:0;pointer-events:none}
+/* Effet cassette VHS (le même que la page À propos) : fond bombé, franges de couleur, lignes, bande de tracking, grain */
+#boot{overflow:hidden;background:radial-gradient(ellipse at 50% 45%, color-mix(in srgb,var(--main) 85%,#5a7cff) 0%, var(--main) 55%, color-mix(in srgb,var(--main) 45%,#000) 100%)}
+#boot>:not(.vfx){position:relative;z-index:1;animation:vjit 6s steps(1) infinite}
+@keyframes vjit{0%,100%{transform:none}31%{transform:translateX(1.5px)}32%{transform:none}67%{transform:translateX(-2px) skewX(.4deg)}67.6%{transform:none}88%{transform:translateX(1px)}88.4%{transform:none}}
+#boot .logo{filter:drop-shadow(-2px 0 rgba(255,40,60,.6)) drop-shadow(2px 0 rgba(40,220,255,.55)) drop-shadow(0 0 8px rgba(255,255,255,.35))}
+#boot .lab,#bootN,#boot small{text-shadow:-2px 0 rgba(255,40,60,.55),2px 0 rgba(40,220,255,.5),0 0 6px rgba(255,255,255,.35)}
+#boot .vfx{position:absolute;inset:0;pointer-events:none;z-index:2}
+#boot .vscan{background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+#boot .vband{inset:auto 0 auto 0;top:-20vh;height:14vh;background:linear-gradient(to bottom,transparent 0,rgba(255,255,255,.07) 40%,rgba(255,255,255,.16) 50%,rgba(255,255,255,.07) 60%,transparent 100%);animation:vband 7.5s linear infinite}
+@keyframes vband{to{transform:translateY(140vh)}}
+#bootGrain{width:100%;height:100%;opacity:.08;mix-blend-mode:screen}
+#boot .vvig{background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+#boot .vosd{position:absolute;z-index:3;top:clamp(16px,3.4vh,34px);font:500 clamp(12px,1.4vw,16px) var(--f-mach);letter-spacing:.08em;text-shadow:2px 2px 0 rgba(0,0,0,.55),-1px 0 rgba(255,40,60,.5),1px 0 rgba(40,220,255,.5);animation:none}
+#boot .vosd.l{left:clamp(20px,4vw,48px)}#boot .vosd.r{right:clamp(20px,4vw,48px)}
+#boot .vblink{animation:vblink 1s steps(1) infinite}@keyframes vblink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#boot>*,#boot .vband,#boot .vblink{animation:none}}
 #boot .logo{width:clamp(260px,42vw,560px);height:auto;fill:currentColor}
 #boot .lab{font:500 12px var(--f-etiq);letter-spacing:.3em}
 #boot .track{width:min(360px,70vw);height:3px;background:rgba(255,255,255,.25);overflow:hidden}
@@ -163,6 +179,12 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
   <div class="track"><div class="fill" id="bootBar"></div></div>
   <span id="bootN">0</span>
   <small>cliquer pour entrer sans attendre</small>
+  <div class="vfx"><canvas id="bootGrain" width="320" height="240"></canvas></div>
+  <div class="vfx vscan"></div>
+  <div class="vfx vband"></div>
+  <div class="vfx vvig"></div>
+  <div class="vosd l"><span class="vblink">▶</span> PLAY</div>
+  <div class="vosd r">SP</div>
 </div>
 <header>
   <div class="bar1">
@@ -280,7 +302,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 6, CAM_BUDGET = 36;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 6, CAM_BUDGET = 64;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -841,8 +863,9 @@ function zFor(n) { let lo = 0.05, hi = 6; for (let i = 0; i < 40; i++) { const m
 // On ne dézoome pas au-delà de ce que le navigateur peut faire jouer : tout ce qui est à l'écran est en direct.
 // 16 cases au plus, même entamées (environ 4 × 3) : YouTube ne tient pas plus de 6 directs à la fois
 // (sa propre vue multiple s'arrête à 4) ; avec 2 caméras vidéo pour 1 direct YouTube, ils jouent tous.
-// Sans YouTube, les caméras publiques tiennent davantage : 36 cases au plus (environ 6 × 5 entières).
-const MAX_ON_SCREEN = NO_YT ? 36 : 16;
+// Sans YouTube, les caméras publiques tiennent davantage : on démarre à 36 cases (environ 6 × 5 entières)
+// et on peut dézoomer à la main jusqu'à 64 (environ 8 × 6 entières).
+const MAX_ON_SCREEN = NO_YT ? 64 : 16, START_ON_SCREEN = NO_YT ? 36 : 16;
 function zMinNow() {
   const live = zFor(MAX_ON_SCREEN);
   if (!grid.gw) return live;
@@ -1191,6 +1214,13 @@ function bootWatch() {
   let done = false;
   const end = () => { if (done) return; done = true; el.classList.add('off'); setTimeout(() => el.remove(), 800); SLOTS = 4; };
   el.addEventListener('click', end);
+  // Grain de la cassette, tant que l'écran d'ouverture est là
+  const gc = $('bootGrain');
+  if (gc && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const g = gc.getContext('2d'), img = g.createImageData(gc.width, gc.height), d = img.data; let last = 0;
+    const noise = (t) => { if (done) return; if (t - last > 60) { last = t; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = Math.random() * 255 | 0; d[i + 3] = 255; } g.putImageData(img, 0, 0); } requestAnimationFrame(noise); };
+    requestAnimationFrame(noise);
+  }
   const step = () => {
     if (done) return;
     const ts = list().map((it) => it.t).filter((t) => t && t.live && inViewT(t));
@@ -1326,7 +1356,7 @@ zoomVars(); settleZoom();
 if (!NO_YT) ytApi();
 // À l'ouverture : environ 4 × 3 cases, toutes en vidéo.
 // (On peut toujours dézoomer ensuite : les cases en plus montrent alors leur image.)
-wantZ = Math.max(wantZ, zFor(MAX_ON_SCREEN));
+wantZ = Math.max(wantZ, zFor(START_ON_SCREEN));
 applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; chips(); build(); if (!NO_YT && !apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
 if (location.protocol === 'file:') showBanner('YouTube refuse de lire ses vidéos dans un fichier ouvert directement depuis l’ordinateur. Mettez cette page en ligne (Netlify Drop, GitHub Pages, votre site) ou servez-la en local avec « python3 -m http.server », puis ouvrez http://localhost:8000.');
 }
