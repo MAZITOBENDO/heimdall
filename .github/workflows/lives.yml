@@ -29,7 +29,9 @@ jobs:
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
       - name: Publier lives.json
         run: |
+          git pull --rebase --quiet origin main || true
           git config user.name "heimdall-robot"
           git config user.email "heimdall-robot@users.noreply.github.com"
+          [ -f lives.json ] || exit 0
           git add lives.json
           git diff --cached --quiet || (git commit -m "Directs mis à jour" && git push)

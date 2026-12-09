@@ -104,6 +104,8 @@ for (const x of todo) {
 }
 
 const total = new Set(Object.values(sets).flat().map((v) => v.id)).size;
-writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, sets, meta }) + '\n');
+// Rien trouvé du tout (quota du jour épuisé dès le départ) : on ne publie pas de liste vide.
+if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, sets, meta }) + '\n');
 console.log(`${total} directs différents · ${searches} recherches · ~${units} unités${stopped ? ' · arrêt : ' + stopped : ''}`);
-if (stopped && !total) process.exit(1);
+// Le quota épuisé n'est pas une panne : le robot réessaiera à l'heure suivante.
+if (stopped && !total && !/quota/.test(stopped)) process.exit(1);
