@@ -495,12 +495,12 @@ setInterval(() => {
     if (ct !== r.lastCt) { r.lastCt = ct; r.lastMove = now; r.kicked = false; continue; }
     const idle = now - (r.lastMove || now);
     if (idle > 12000) { diagLog.freezes = (diagLog.freezes || 0) + 1; r.lastMove = now; r.frozen(); }
-    else if (idle > 6000 && !r.kicked) { r.kicked = true; try { r.p.mute(); r.p.playVideo(); } catch (_) {} }
+    else if (idle > 6000 && !r.kicked) { r.kicked = true; r.hide(); try { r.p.mute(); r.p.playVideo(); } catch (_) {} }
   }
 }, 2000);
 document.addEventListener('visibilitychange', () => { const now = Date.now(); for (const r of players) r.lastMove = now; });
 // Premier clic / glissement / touche : certains navigateurs n'autorisent la lecture qu'après un geste ; on relance tout.
-const kickAll = () => { for (const r of players) if (r.p && r.state !== 1) { try { r.p.mute(); r.p.playVideo(); } catch (_) {} } };
+const kickAll = () => { for (const r of players) if (r.p && r.state !== 1 && r.state !== 3) { r.hide(); try { r.p.mute(); r.p.playVideo(); } catch (_) {} } };
 for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, kickAll, { once: true, capture: true, passive: true });
 function mountPlayer(box, vs, opts) {
   let i = 0, player = null, wrap = null, timer = 0, stallT = 0, revealT = 0, kickT = 0, shown = false, killed = false, freeSlot = null;
@@ -547,7 +547,9 @@ function mountPlayer(box, vs, opts) {
       if (killed || wrap !== mine || !mine.isConnected) { slotDone(); return; }
       let paused = false;
       const kick = (p) => { try { p.mute(); p.playVideo(); } catch (_) {} };
-      rec = { v, p: null, state: -2, t0: Date.now(), tPlay: 0, err: 0, shown: false, big: !!opts.first, frozen: () => { if (!killed && wrap === mine) lost(v, true); } };
+      rec = { v, p: null, state: -2, t0: Date.now(), tPlay: 0, err: 0, shown: false, big: !!opts.first, frozen: () => { if (!killed && wrap === mine) lost(v, true); },
+        // Cache la vidéo sous l'image du direct (aucune icône YouTube visible) jusqu'à ce qu'elle rejoue vraiment.
+        hide: () => { if (killed || wrap !== mine || !shown) return; clearTimeout(revealT); paused = true; cover('RECONNEXION…'); } };
       players.add(rec); const me = rec;
       player = new YT.Player(tgt, {
         host: 'https://www.youtube-nocookie.com', videoId: v.id,
@@ -563,13 +565,14 @@ function mountPlayer(box, vs, opts) {
             if (e.data === 1 && !me.tPlay) { me.tPlay = Date.now(); me.shown = true; me.lastMove = Date.now(); }
             if (e.data === 1) {
               clearTimeout(timer); clearTimeout(stallT); clearTimeout(kickT); slotDone();
-              if (paused) { paused = false; revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 900); return; }
+              if (paused) { paused = false; revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 1300); return; }
               if (!shown) {
                 shown = true;
                 revealT = setTimeout(() => { if (!killed && wrap === mine) { veil.classList.add('off'); if (opts.onPlay) opts.onPlay(v, player); } }, 800);
               }
             } else if (e.data === 3 && shown) {
               clearTimeout(stallT); stallT = setTimeout(() => lost(v, true), 15000);
+              clearTimeout(kickT); kickT = setTimeout(() => { if (me.state === 3) me.hide(); }, 700);
             } else if (e.data === 2 || e.data === 5) {
               // Mis en pause par le navigateur : on cache et on relance sur place, sinon on recharge.
               clearTimeout(revealT); paused = shown; if (shown) cover('RECONNEXION…');
