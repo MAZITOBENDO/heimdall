@@ -53,6 +53,8 @@ button,input{font-family:inherit}
 .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px);pointer-events:none}
 .lbl{position:absolute;top:calc(8px * var(--iz,1));left:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 0;max-width:calc(var(--w,379px) * var(--z,1) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;font:11px var(--f-mach);color:#fff;background:var(--tc)}
 .tile:hover .lbl{background:#fff;color:#111}
+/* Le nom du lieu n'apparaît qu'au survol de la souris (sur écran tactile, il reste affiché). */
+@media (hover:hover){.lbl{opacity:0;transition:opacity .15s ease}.tile:hover .lbl{opacity:1}}
 .dot{position:absolute;top:calc(11px * var(--iz,1));right:calc(11px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:100% 0;width:8px;height:8px;border-radius:50%;background:#FF3B1F;box-shadow:0 0 0 1px #fff;animation:blink 1.4s steps(1) infinite}
 @keyframes blink{50%{opacity:.15}}
 .time{position:absolute;left:calc(8px * var(--iz,1));bottom:calc(8px * min(1, var(--iz,1)));transform:scale(min(1, var(--iz,1)));transform-origin:0 100%;padding:4px calc(7px - .04em) 4px 7px;background:var(--tc);border:1px solid #fff;color:#fff;font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap;text-box:trim-both cap alphabetic}
@@ -178,7 +180,6 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
   <span class="lab">CONNEXION AUX DIRECTS</span>
   <div class="track"><div class="fill" id="bootBar"></div></div>
   <span id="bootN">0</span>
-  <small>cliquer pour entrer sans attendre</small>
   <div class="vfx"><canvas id="bootGrain" width="320" height="240"></canvas></div>
   <div class="vfx vscan"></div>
   <div class="vfx vband"></div>
@@ -195,7 +196,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <button class="btn solid" id="random">ALÉATOIRE</button>
       <button class="btn ghost" id="center">RECENTRER</button>
       <button class="btn ghost" id="refresh" title="Chercher à nouveau les directs en cours">ACTUALISER</button>
-      <a class="btn ghost" id="about" href="a-propos.html?v=5">À PROPOS</a>
+      <a class="btn ghost" id="about" href="a-propos.html?v=6">À PROPOS</a>
       <button class="btn ghost" id="keyBtn">CLÉ YOUTUBE</button>
     </div>
   </div>
