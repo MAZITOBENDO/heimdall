@@ -27,7 +27,7 @@ button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
 #wall.drag{cursor:grabbing}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
-.tile{position:absolute;left:0;top:0;width:379px;height:215px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
+.tile{position:absolute;left:0;top:0;width:379px;height:215px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 .tile.out{opacity:0}
 .yt{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:inherit;color:#fff;font:500 10px var(--f-etiq);letter-spacing:.24em;text-align:center;transition:opacity .8s ease;pointer-events:none}
@@ -36,18 +36,18 @@ button,input{font-family:inherit}
 .veil.off{opacity:0}
 #sel .veil{font-size:13px}
 .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.tile .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc(386px * var(--q,1));height:calc(386px * var(--q,1) * .5625 + 183px);transform:translate(-50%,-50%) scale(var(--iq,1))}
+.tile .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc((var(--tw,379px) + 7px) * var(--q,1));height:calc((var(--tw,379px) + 7px) * var(--q,1) * .5625 + 183px);transform:translate(-50%,-50%) scale(var(--iq,1))}
 #sel .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:max(100vw,177.78vh);height:calc(max(100vw,177.78vh) * .5625 + 260px);transform:translate(-50%,-50%)}
 @keyframes pulse{50%{opacity:.35}}
 .snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px);pointer-events:none}
-.lbl{position:absolute;top:calc(8px * var(--iz,1));left:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 0;max-width:calc(379px * var(--z,1) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;font:11px var(--f-mach);color:#fff;background:var(--tc)}
+.lbl{position:absolute;top:calc(8px * var(--iz,1));left:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 0;max-width:calc(var(--w,379px) * var(--z,1) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;font:11px var(--f-mach);color:#fff;background:var(--tc)}
 .tile:hover .lbl{background:#fff;color:#111}
 .dot{position:absolute;top:calc(11px * var(--iz,1));right:calc(11px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:100% 0;width:8px;height:8px;border-radius:50%;background:#FF3B1F;box-shadow:0 0 0 1px #fff;animation:blink 1.4s steps(1) infinite}
 @keyframes blink{50%{opacity:.15}}
 .time{position:absolute;left:50%;bottom:calc(8px * var(--iz,1));transform:translateX(-50%) scale(var(--iz,1));transform-origin:50% 100%;padding:4px calc(7px - .04em) 4px 7px;background:var(--tc);border:1px solid #fff;color:#fff;font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap;text-box:trim-both cap alphabetic}
 .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(8px * var(--iz,1));padding:0 24px;color:#fff;font:500 11px var(--f-etiq);letter-spacing:.2em;text-align:center}
-.msg>*{transform:scale(var(--iz,1));max-width:calc(379px * var(--z,1) - 28px);text-wrap:balance}
+.msg>*{transform:scale(var(--iz,1));max-width:calc(var(--w,379px) * var(--z,1) - 28px);text-wrap:balance}
 .msg a{color:#fff;font:11px var(--f-mach);letter-spacing:.04em}
 #wall.small .msg,#wall.small .veil span{display:none}
 #wall.tiny .lbl,#wall.tiny .time,#wall.tiny .dot{display:none}
@@ -271,7 +271,7 @@ const wall = $('wall');
 const world = document.createElement('div'); world.id = 'world'; wall.appendChild(world);
 
 /* Une case = un direct qui tourne. Pas de case vide, pas de doublon. */
-let items = [], grid = { cols: 1, rows: 1 }, buildGen = 0, lastErr = null;
+let items = [], grid = { gw: 0, gh: 0 }, buildGen = 0, lastErr = null;
 const taken = new Set();
 const hashN = (str) => { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
 function list() { return items.filter((it) => it.state !== 'gone'); }
@@ -533,7 +533,7 @@ function resolveCity(it, gen) {
 }
 function build() {
   for (const it of items) if (it.t) dropTile(it.t);
-  items = []; taken.clear(); lastErr = null;
+  items = []; taken.clear(); lastErr = null; userZoomed = false;
   const gen = ++buildGen;
   if (mode.kind === 'yt') {
     for (const v of mode.vs || []) addVid(v, mode.label, mode.query);
@@ -562,27 +562,48 @@ function makeTile(it) {
   el.append(scan, lbl, dot, time);
   let wait = null;
   if (it.state === 'wait') { wait = document.createElement('div'); wait.className = 'veil'; const sp = document.createElement('span'); sp.textContent = 'RECHERCHE DU DIRECT…'; wait.appendChild(sp); el.insertBefore(wait, scan); }
-  return { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, live: false, kill: null, snap: null, cur: null };
+  return { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, w: W0, live: false, kill: null, snap: null, cur: null };
+}
+// Le mur remplit tout l'écran : rangées complètes (les cases d'une rangée plus courte s'élargissent),
+// et on ne peut ni dézoomer au-delà de l'écran ni faire glisser le mur dans le vide.
+function zMinNow() {
+  if (!grid.gw) return ZMIN;
+  return Math.max(ZMIN, innerWidth / grid.gw, (innerHeight - headerH()) / grid.gh);
 }
 function layout() {
-  const vis = list(), n = vis.length, hh = headerH();
-  const cols = n ? Math.max(1, Math.min(n, Math.round(Math.sqrt(n * (innerWidth / Math.max(200, innerHeight - hh)) * H0 / W0)) || 1)) : 1;
-  const rows = Math.max(1, Math.ceil(n / cols));
-  grid = { cols, rows };
-  // Les premières cases (villes, directs les plus regardés) au centre, les suivantes en spirale autour.
-  const pos = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const dx = (c - (cols - 1) / 2) * W0, dy = (r - (rows - 1) / 2) * H0;
-    pos.push({ c, r, d: Math.hypot(dx, dy * 1.15), a: Math.atan2(dy, dx) });
+  const vis = list(), n = vis.length, hh = headerH(), aspect = innerWidth / Math.max(200, innerHeight - hh);
+  let rows = 1, best = Infinity;
+  for (let r = 1; r <= Math.max(1, n); r++) {
+    const per = Math.ceil(n / r), lo = Math.floor(n / r) || 1;
+    const sc = Math.abs(Math.log((per * W0) / (r * H0) / aspect)) + 0.8 * Math.log(per / lo);
+    if (sc < best) { best = sc; rows = r; }
   }
-  pos.sort((p1, p2) => p1.d - p2.d || p1.a - p2.a);
-  vis.forEach((it, k) => {
-    const x = Math.round((pos[k].c - cols / 2) * W0), y = Math.round((pos[k].r - rows / 2) * H0);
-    const fresh = !it.t;
-    if (fresh) it.t = makeTile(it);
-    it.t.x = x; it.t.y = y; it.t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-    if (fresh) world.appendChild(it.t.el);
+  const counts = []; let left = n;
+  for (let r = 0; r < rows; r++) { const c = Math.round(left / (rows - r)); counts.push(c); left -= c; }
+  const per = Math.max(1, ...counts), GW = per * W0, GH = rows * H0;
+  grid = n ? { gw: GW, gh: GH } : { gw: 0, gh: 0 };
+  const slots = [];
+  counts.forEach((cnt, r) => {
+    const w = GW / cnt, y = Math.round(r * H0 - GH / 2);
+    for (let i = 0; i < cnt; i++) {
+      const x = Math.round(-GW / 2 + i * w), cx = x + w / 2, cy = y + H0 / 2;
+      slots.push({ x, y, w: Math.round(-GW / 2 + (i + 1) * w) - x, d: Math.hypot(cx, cy * 1.15), a: Math.atan2(cy, cx) });
+    }
   });
+  // Les premières cases (villes, directs les plus regardés) au centre, les suivantes autour.
+  slots.sort((p1, p2) => p1.d - p2.d || p1.a - p2.a);
+  vis.forEach((it, k) => {
+    const sl = slots[k], fresh = !it.t;
+    if (fresh) it.t = makeTile(it);
+    const t = it.t; t.x = sl.x; t.y = sl.y; t.w = sl.w;
+    t.el.style.width = (sl.w - 1) + 'px'; t.el.style.setProperty('--w', sl.w + 'px'); t.el.style.setProperty('--tw', Math.max(sl.w, 379) + 'px');
+    t.el.style.transform = 'translate(' + sl.x + 'px,' + sl.y + 'px)';
+    if (fresh) world.appendChild(t.el);
+  });
+  // Tant qu'on n'a pas zoomé soi-même, le mur garde le zoom habituel (au moins de quoi remplir l'écran).
+  const zm = zMinNow(), want = userZoomed ? Math.max(z, zm) : Math.max(wantZ, zm);
+  if (Math.abs(z - want) > 1e-6 && !zAnim) { z = zt = want; zoomVars(); settleZoom(); }
+  else if (zt < zm) zt = zm;
   updateCount(); render();
 }
 function stopLive(t) { if (t.kill) t.kill(); t.kill = null; t.live = false; }
@@ -595,25 +616,22 @@ function gone(it) {
   layout();
 }
 function clampView() {
-  const hh = headerH(), m = 140;
-  const gx0 = ox - grid.cols * W0 / 2 * z, gx1 = ox + grid.cols * W0 / 2 * z;
-  const gy0 = oy - grid.rows * H0 / 2 * z, gy1 = oy + grid.rows * H0 / 2 * z;
-  if (gx1 - gx0 <= innerWidth - 2 * m) { if (gx0 < m) ox += m - gx0; if (gx1 > innerWidth - m) ox -= gx1 - (innerWidth - m); }
-  else { if (gx0 > m) ox -= gx0 - m; if (gx1 < innerWidth - m) ox += innerWidth - m - gx1; }
-  if (gy1 - gy0 <= innerHeight - hh - 2 * m) { if (gy0 < hh + m) oy += hh + m - gy0; if (gy1 > innerHeight - m) oy -= gy1 - (innerHeight - m); }
-  else { if (gy0 > hh + m) oy -= gy0 - hh - m; if (gy1 < innerHeight - m) oy += innerHeight - m - gy1; }
+  if (!grid.gw) return;
+  const hh = headerH(), gx0 = ox - grid.gw / 2 * z, gx1 = ox + grid.gw / 2 * z, gy0 = oy - grid.gh / 2 * z, gy1 = oy + grid.gh / 2 * z;
+  if (gx1 - gx0 >= innerWidth - 0.5) { if (gx0 > 0) ox -= gx0; else if (gx1 < innerWidth) ox += innerWidth - gx1; } else ox = innerWidth / 2;
+  if (gy1 - gy0 >= innerHeight - hh - 0.5) { if (gy0 > hh) oy -= gy0 - hh; else if (gy1 < innerHeight) oy += innerHeight - gy1; } else oy = (innerHeight + hh) / 2;
 }
 function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerHeight + headerH()) / 2); render(); }
 function place() { world.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + z + ')'; }
 function render() {
-  W = W0 * z; H = H0 * z; if (!zAnim) clampView(); place();
+  W = W0 * z; H = H0 * z; clampView(); place();
   clearTimeout(idleTimer); idleTimer = setTimeout(stream, drag || zAnim ? 400 : 140);
 }
 function inViewT(t) {
   const sx = ox + t.x * z, sy = oy + t.y * z;
-  return sx + W > 0 && sx < innerWidth && sy + H > 0 && sy < innerHeight;
+  return sx + t.w * z > 0 && sx < innerWidth && sy + H > 0 && sy < innerHeight;
 }
-function dist(t) { return Math.hypot(ox + (t.x + W0 / 2) * z - innerWidth / 2, oy + (t.y + H0 / 2) * z - (innerHeight + headerH()) / 2); }
+function dist(t) { return Math.hypot(ox + (t.x + t.w / 2) * z - innerWidth / 2, oy + (t.y + H0 / 2) * z - (innerHeight + headerH()) / 2); }
 const cands = (t) => [t.cur || t.d.vid].concat(t.it.alts.filter((v) => !taken.has(v.id)));
 function goLive(t) {
   unsnap(t); t.live = true;
@@ -776,7 +794,7 @@ $('tVert').addEventListener('click', () => { theme = 'vert'; applyTheme(); recol
 $('random').addEventListener('click', () => {
   const ok = list().filter((it) => it.t && it.state === 'ok'); if (!ok.length) return;
   const t = ok[Math.floor(Math.random() * ok.length)].t;
-  ox = Math.round(innerWidth / 2 - (t.x + W0 / 2) * z); oy = Math.round((innerHeight + headerH()) / 2 - (t.y + H0 / 2) * z); render(); openSel(t);
+  ox = Math.round(innerWidth / 2 - (t.x + t.w / 2) * z); oy = Math.round((innerHeight + headerH()) / 2 - (t.y + H0 / 2) * z); render(); openSel(t);
 });
 $('center').addEventListener('click', centerView);
 $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
@@ -798,19 +816,20 @@ $('q').addEventListener('keydown', (e) => {
 $('chips').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $('chips').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
 /* ---- Zoom (continu, animé, centré sur la souris) ---- */
-let zt = Math.min(ZMAX, Math.max(ZMIN, +store.get('heimdall-zoom', 1) || 1)), zAnim = 0, zax = 0, zay = 0, zSettle = 0, qCur = 0;
+let wantZ = Math.min(ZMAX, Math.max(ZMIN, +store.get('heimdall-zoom', 1) || 1)), userZoomed = false;
+let zt = wantZ, zAnim = 0, zax = 0, zay = 0, zSettle = 0, qCur = 0;
 z = zt;
 function zoomVars() {
   world.style.setProperty('--z', z); world.style.setProperty('--iz', 1 / z);
   wall.classList.toggle('small', z < 0.55); wall.classList.toggle('tiny', z < 0.38);
   $('zVal').textContent = Math.round(z * 100) + NN + '%';
-  $('zOut').disabled = zt <= ZMIN + 1e-6; $('zIn').disabled = zt >= ZMAX - 1e-6;
+  $('zOut').disabled = zt <= zMinNow() + 1e-6; $('zIn').disabled = zt >= Math.max(ZMAX, zMinNow() * 2) - 1e-6;
 }
 function settleZoom() {
   // Taille réelle des lecteurs : YouTube choisit la qualité selon la taille affichée.
   const q = Math.min(3, Math.max(0.5, Math.round(z * 2) / 2));
   if (q !== qCur) { qCur = q; world.style.setProperty('--q', q); world.style.setProperty('--iq', 1 / q); }
-  store.set('heimdall-zoom', +z.toFixed(3));
+  if (userZoomed) { wantZ = z; store.set('heimdall-zoom', +z.toFixed(3)); }
 }
 function zoomStep() {
   const lz = Math.log(z), lt = Math.log(zt), nz = Math.abs(lt - lz) < 0.002 ? zt : Math.exp(lz + (lt - lz) * 0.22);
@@ -818,10 +837,11 @@ function zoomStep() {
   z = nz; ox = zax - u * W0 * z; oy = zay - v * H0 * z;
   zoomVars(); render();
   if (z !== zt) zAnim = requestAnimationFrame(zoomStep);
-  else { zAnim = 0; ox = Math.round(ox); oy = Math.round(oy); place(); clearTimeout(zSettle); zSettle = setTimeout(settleZoom, 150); }
+  else { zAnim = 0; ox = Math.round(ox); oy = Math.round(oy); render(); clearTimeout(zSettle); zSettle = setTimeout(settleZoom, 150); }
 }
 function zoomTo(target, ax, ay) {
-  zt = Math.min(ZMAX, Math.max(ZMIN, target));
+  userZoomed = true;
+  zt = Math.min(Math.max(ZMAX, zMinNow() * 2), Math.max(zMinNow(), target));
   zax = ax === undefined ? innerWidth / 2 : ax; zay = ay === undefined ? innerHeight / 2 : ay;
   if (!zAnim) zAnim = requestAnimationFrame(zoomStep);
 }
