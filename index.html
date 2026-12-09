@@ -282,7 +282,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 6, CAM_BUDGET = 16;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 6, CAM_BUDGET = 25;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -843,7 +843,8 @@ function zFor(n) { let lo = 0.05, hi = 6; for (let i = 0; i < 40; i++) { const m
 // On ne dézoome pas au-delà de ce que le navigateur peut faire jouer : tout ce qui est à l'écran est en direct.
 // 16 cases au plus, même entamées (environ 4 × 3) : YouTube ne tient pas plus de 6 directs à la fois
 // (sa propre vue multiple s'arrête à 4) ; avec 2 caméras vidéo pour 1 direct YouTube, ils jouent tous.
-const MAX_ON_SCREEN = 16;
+// Sans YouTube, les caméras publiques tiennent davantage : 25 cases au plus (environ 5 × 4 entières).
+const MAX_ON_SCREEN = NO_YT ? 25 : 16;
 function zMinNow() {
   const live = zFor(MAX_ON_SCREEN);
   if (!grid.gw) return live;
