@@ -103,6 +103,12 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #sel .bottom{position:absolute;left:32px;right:32px;bottom:56px;display:flex;flex-direction:column;align-items:stretch;gap:22px;pointer-events:none}
 #sel .bottom>div:first-child{width:100%}
 #selCity{font:700 clamp(32px,4.6vw,68px)/1.05 var(--f-etiq);font-stretch:112%;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* Titre trop long : il défile en boucle (texte doublé), avec un fondu sur les bords. */
+#selCity.mq{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 48px),transparent)}
+#selCity .mqi{display:inline-flex;animation:mq linear infinite 1.2s}
+#selCity .mqi span{padding-right:96px}
+@keyframes mq{to{transform:translateX(var(--mqx))}}
+@media (prefers-reduced-motion:reduce){#selCity .mqi{animation:none}}
 #selMeta{font-size:14px;letter-spacing:.24em;text-transform:uppercase;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #selSrc{margin-top:10px;min-height:16px;font:12px/16px var(--f-mach);pointer-events:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #selSrc a{color:#fff}
@@ -859,10 +865,12 @@ function openSel(tl) {
   closeSel();
   const d = Object.assign({}, tl.d); sel = d;
   $('selNum').textContent = 'CAMÉRA N°' + NB + d.num;
-  $('selCity').textContent = d.city; $('selCity').title = d.city; $('selMeta').textContent = d.country + ' · ' + d.cat; $('selRef').textContent = d.num;
+  // Titre complet (les cases n'en montrent qu'un extrait).
+  const full = d.cam || tl.it.key.startsWith('c:') ? d.city : ((tl.cur || d.vid || {}).title || d.city).replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ').replace(/\s+/g, ' ').trim();
+  $('selCity').dataset.t = full; $('selCity').textContent = full; $('selCity').title = full; $('selMeta').textContent = d.country + ' · ' + d.cat; $('selRef').textContent = d.num;
   $('selSrc').textContent = ''; const box = $('sel'); box.style.background = d.bg;
   const msg = $('selMsg'); msg.style.display = 'none'; msg.textContent = '';
-  soundOn = false; box.classList.add('on'); tick(); stream();
+  soundOn = false; box.classList.add('on'); fitTitle(); tick(); stream();
   if (d.cam) {
     selKill = mountCam(box, d.cam, {
       video: true,
@@ -904,6 +912,19 @@ function setSound(on) {
   if (selPlayer) { try { if (on) { selPlayer.unMute(); selPlayer.setVolume(100); selPlayer.playVideo(); } else selPlayer.mute(); } catch (_) {} }
   $('sound').lastChild.textContent = on ? 'COUPER LE SON' : 'ACTIVER LE SON';
 }
+// Titre de la grande vue : s'il ne tient pas sur la ligne, il défile.
+function fitTitle() {
+  const el = $('selCity'), t = el.dataset.t || '';
+  el.classList.remove('mq'); el.textContent = t;
+  if (!t || el.scrollWidth <= el.clientWidth + 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const wrap = document.createElement('span'); wrap.className = 'mqi';
+  const a = document.createElement('span'); a.textContent = t;
+  const b = a.cloneNode(true); b.setAttribute('aria-hidden', 'true');
+  wrap.append(a, b); el.textContent = ''; el.append(wrap); el.classList.add('mq');
+  const dist = a.getBoundingClientRect().width;
+  wrap.style.setProperty('--mqx', -dist + 'px'); wrap.style.animationDuration = Math.max(6, dist / 110) + 's';
+}
+addEventListener('resize', () => { if (sel) fitTitle(); });
 function closeSel() {
   sel = null; selPlayer = null; if (selKill) { selKill(); selKill = null; }
   $('sound').classList.remove('show'); $('sel').classList.remove('on'); setTimeout(stream, 50);
