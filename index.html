@@ -89,6 +89,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .btn{min-height:28px;padding:0 10px 0 12px;font-weight:700;font-size:11px;letter-spacing:.16em;cursor:pointer;border:1px solid #fff}
 .btn.solid{background:#fff;color:var(--main);border-color:#fff}
 .btn.ghost{background:transparent;color:#fff}
+a.btn{text-decoration:none}
 /* Les trois boutons du bandeau : même taille, texte centré (le décalage gauche compense l'espacement après la dernière lettre). */
 .tools .btn{box-sizing:border-box;width:124px;height:28px;padding:0 0 0 .16em;display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap}
 .bar2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 14px;background:var(--light);color:var(--ink);border-bottom:1px solid var(--main)}
@@ -174,6 +175,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <button class="btn solid" id="random">ALÉATOIRE</button>
       <button class="btn ghost" id="center">RECENTRER</button>
       <button class="btn ghost" id="refresh" title="Chercher à nouveau les directs en cours">ACTUALISER</button>
+      <a class="btn ghost" id="about" href="a-propos.html">À PROPOS</a>
       <button class="btn ghost" id="keyBtn">CLÉ YOUTUBE</button>
     </div>
   </div>
