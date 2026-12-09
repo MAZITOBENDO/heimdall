@@ -185,6 +185,19 @@ const getJSON = async (url) => {
   return r.json();
 };
 const cams = {}, sources = {};
+async function five11(url, pre, region, tz, src, page) {
+  const j = await getJSON(url);
+  let n = 0;
+  for (const c of Array.isArray(j) ? j : []) {
+    const views = c.Views || [{ Url: c.Url, Status: c.Status }];
+    views.forEach((v, i) => {
+      if (!v || !/^https:/.test(v.Url || '') || (v.Status && !/enabled|active/i.test(v.Status))) return;
+      cams[pre + ':' + (c.Id || c.ID) + ':' + i] = { name: c.Location || c.Name || c.Description || 'Caméra', place: (c.Roadway ? c.Roadway + ', ' : '') + region, img: v.Url, tz, every: 60000, src, page };
+      n++;
+    });
+  }
+  return n;
+}
 const CAM_SOURCES = {
   // New York City DOT — ~900 caméras, image mise à jour toutes les 1 à 2 s.
   nyc: async () => {
@@ -218,16 +231,51 @@ const CAM_SOURCES = {
     return n;
   },
   // Ontario 511 — caméras des autoroutes de l'Ontario.
-  ontario: async () => {
-    const j = await getJSON('https://511on.ca/api/v2/get/cameras');
+  // Plateformes « 511 » ouvertes (Ontario, Alberta) — images mises à jour toutes les 1 à 5 min.
+  ontario: () => five11('https://511on.ca/api/v2/get/cameras?format=json&lang=en', 'on', 'Ontario', -5, '511 Ontario', 'https://511on.ca/'),
+  alberta: () => five11('https://511.alberta.ca/api/v2/get/cameras?format=json&lang=en', 'ab', 'Alberta', -7, '511 Alberta', 'https://511.alberta.ca/'),
+  // Londres — Transport for London JamCams (~900), image + court clip vidéo toutes les ~5 min.
+  london: async () => {
+    const j = await getJSON('https://api.tfl.gov.uk/Place/Type/JamCam');
     let n = 0;
     for (const c of Array.isArray(j) ? j : []) {
-      const views = c.Views || [{ Url: c.Url }];
-      views.forEach((v, i) => {
-        if (!v || !v.Url || (v.Status && !/enabled|active/i.test(v.Status))) return;
-        cams['on:' + (c.Id || c.ID) + ':' + i] = { name: c.Location || c.Name || c.Description || 'Caméra', place: (c.Roadway ? c.Roadway + ', ' : '') + 'Ontario', img: v.Url, tz: -5, every: 30000, src: '511 Ontario', page: 'https://511on.ca/' };
+      const p = Object.fromEntries((c.additionalProperties || []).map((a) => [a.key, a.value]));
+      if (!p.imageUrl || p.available === 'false') continue;
+      cams['tfl:' + c.id] = { name: c.commonName || 'Caméra', place: 'Londres, Royaume-Uni', img: p.imageUrl, mp4: /^https:/.test(p.videoUrl || '') ? p.videoUrl : '', tz: 0, every: 60000, src: 'Transport for London', page: 'https://tfl.gov.uk/traffic/status/' };
+      n++;
+    }
+    return n;
+  },
+  // Finlande — Digitraffic, caméras routières et météo (~1 500 vues), image toutes les ~10 min.
+  finland: async () => {
+    const r = await fetch('https://tie.digitraffic.fi/api/weathercam/v1/stations', { headers: { 'Digitraffic-User': 'heimdall-robot', 'Accept-Encoding': 'gzip', Accept: 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    let n = 0;
+    for (const f of j.features || []) {
+      const pr = f.properties || {};
+      if (pr.collectionStatus && pr.collectionStatus !== 'GATHERING') continue;
+      const name = String(pr.name || 'Caméra').replace(/_/g, ' ');
+      for (const ps of pr.presets || []) {
+        if (ps.inCollection === false) continue;
+        cams['fi:' + ps.id] = { name, place: 'Finlande', img: 'https://weathercam.digitraffic.fi/' + ps.id + '.jpg', tz: 2, every: 120000, src: 'Digitraffic', page: 'https://www.digitraffic.fi/en/road-traffic/' };
         n++;
-      });
+      }
+    }
+    return n;
+  },
+  // Hong Kong — Transport Department, instantanés routiers (~200), toutes les 2 min.
+  hongkong: async () => {
+    const r = await fetch('https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml', { headers: { 'User-Agent': 'heimdall-robot (github actions)' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const x = await r.text();
+    const tag = (b, t) => ((b.match(new RegExp('<' + t + '>([\\s\\S]*?)</' + t + '>')) || [])[1] || '').replace(/<!\[CDATA\[|\]\]>/g, '').trim();
+    let n = 0;
+    for (const b of x.match(/<image>[\s\S]*?<\/image>/g) || []) {
+      const key = tag(b, 'key'), url = tag(b, 'url');
+      if (!key || !/^https:/.test(url)) continue;
+      cams['hk:' + key] = { name: tag(b, 'description') || key, place: (tag(b, 'district') ? tag(b, 'district') + ', ' : '') + 'Hong Kong', img: url, tz: 8, every: 60000, src: 'Transport Department HK', page: 'https://www.td.gov.hk/' };
+      n++;
     }
     return n;
   }
@@ -247,7 +295,7 @@ for (const [q, spec] of queries) {
   // Caméras publiques : toutes dans Trafic ; New York aussi dans Rue et Ville ; les autres selon leurs mots-clés.
   if (spec.words) for (const id of camIds) {
     const c = cams[id];
-    if (/traffic/.test(q) || (/^nyc:/.test(id) && /street|city/.test(q)) || matches({ title: c.name, channel: c.place }, spec)) ids.push(id);
+    if (/traffic/.test(q) || (/^(nyc|tfl|hk):/.test(id) && /street|city/.test(q)) || matches({ title: c.name, channel: c.place }, spec)) ids.push(id);
   }
   sets[q] = ids;
 }

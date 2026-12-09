@@ -550,7 +550,8 @@ function mountCam(box, cam, opts) {
     video.addEventListener('playing', reveal, { once: true });
     video.addEventListener('error', images, { once: true });
     timer = setTimeout(() => { if (!shown) images(); }, 12000);
-    if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = cam.hls; video.play().catch(() => {}); }
+    if (!cam.hls) { video.loop = true; video.src = cam.mp4; video.play().catch(() => {}); }
+    else if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = cam.hls; video.play().catch(() => {}); }
     else hlsLib().then((Hls) => {
       if (killed || !video) return;
       if (!Hls.isSupported()) return images();
@@ -560,7 +561,7 @@ function mountCam(box, cam, opts) {
     }).catch(images);
   };
   const kill = () => { killed = true; stopVideo(); wrap.remove(); veil.remove(); };
-  if (cam.hls && opts.video) videoMode(); else images();
+  if ((cam.hls || cam.mp4) && opts.video) videoMode(); else images();
   return kill;
 }
 
