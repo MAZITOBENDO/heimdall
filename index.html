@@ -66,6 +66,15 @@ button,input{font-family:inherit}
 @media (prefers-reduced-motion:reduce){.dot{animation:none}}
 
 header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direction:column}
+/* Écran d'ouverture : cache le démarrage des directs, le mur apparaît d'un coup quand l'écran est plein. */
+#boot{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:var(--main);color:#fff;transition:opacity .7s ease;cursor:pointer}
+#boot.off{opacity:0;pointer-events:none}
+#boot b{font:700 clamp(34px,5vw,64px)/1 var(--f-etiq);font-stretch:112%;letter-spacing:.06em}
+#boot .lab{font:500 12px var(--f-etiq);letter-spacing:.3em}
+#boot .track{width:min(360px,70vw);height:3px;background:rgba(255,255,255,.25);overflow:hidden}
+#boot .fill{height:100%;background:#fff;transform:scaleX(0);transform-origin:0 50%;transition:transform .3s ease}
+#bootN{font:700 22px/1 var(--f-chif);font-variant-numeric:tabular-nums}
+#boot small{font:11px var(--f-mach);opacity:.7}
 .bar1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:6px 14px;background:var(--main);color:#fff;border-bottom:1px solid #fff}
 .brand{display:flex;align-items:center;gap:6px}
 .brand b{font:700 18px var(--f-etiq);letter-spacing:-.01em}
@@ -137,6 +146,14 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
 <body>
 <div id="wall" aria-label="Mur de caméras : cliquer-glisser pour explorer, cliquer sur une caméra pour l’ouvrir"></div>
 
+<div id="boot" role="status" aria-live="polite">
+  <svg width="64" height="64" viewBox="2 2 196 196" aria-hidden="true"><path d="M100 18 L182 162 L18 162 Z" fill="none" stroke="#fff" stroke-width="12"/><circle cx="100" cy="112" r="70" fill="none" stroke="#fff" stroke-width="12"/><path d="M106.6 29.6 L122.5 57.4 M41.6 120.5 L25.8 148.3 M133 162 L165 162" fill="none" style="stroke:var(--main)" stroke-width="22"/></svg>
+  <b>HEIMDALL</b>
+  <span class="lab">CONNEXION AUX DIRECTS</span>
+  <div class="track"><div class="fill" id="bootBar"></div></div>
+  <span id="bootN">0</span>
+  <small>cliquer pour entrer sans attendre</small>
+</div>
 <header>
   <div class="bar1">
     <div class="brand">
@@ -440,7 +457,7 @@ function ytApi() {
   });
   return ytReady;
 }
-const queue = []; let slots = 0; const SLOTS = 4;
+const queue = []; let slots = 0; let SLOTS = 6;
 function enqueue(job, first) { if (first) queue.unshift(job); else queue.push(job); pump(); }
 function pump() {
   while (slots < SLOTS && queue.length) {
@@ -513,7 +530,7 @@ function mountPlayer(box, vs, opts) {
               if (paused) { paused = false; revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 900); return; }
               if (!shown) {
                 shown = true;
-                revealT = setTimeout(() => { if (!killed && wrap === mine) { veil.classList.add('off'); if (opts.onPlay) opts.onPlay(v, player); } }, 1200);
+                revealT = setTimeout(() => { if (!killed && wrap === mine) { veil.classList.add('off'); if (opts.onPlay) opts.onPlay(v, player); } }, 800);
               }
             } else if (e.data === 3 && shown) {
               clearTimeout(stallT); stallT = setTimeout(() => lost(v, true), 15000);
@@ -941,6 +958,24 @@ function fitTitle() {
   wrap.style.setProperty('--mqx', -dist + 'px'); wrap.style.animationDuration = Math.max(6, dist / 110) + 's';
 }
 addEventListener('resize', () => { if (sel) fitTitle(); });
+// Écran d'ouverture : on attend que les directs visibles tournent (85 %), 14 s au plus.
+function bootWatch() {
+  const el = $('boot'), t0 = performance.now();
+  let done = false;
+  const end = () => { if (done) return; done = true; el.classList.add('off'); setTimeout(() => el.remove(), 800); SLOTS = 4; };
+  el.addEventListener('click', end);
+  const step = () => {
+    if (done) return;
+    const ts = list().map((it) => it.t).filter((t) => t && t.live && inViewT(t));
+    const ok = ts.filter((t) => { const v = t.el.querySelector(':scope > .veil'); return !v || v.classList.contains('off'); }).length, n = ts.length;
+    $('bootN').textContent = n ? ok + NN + '/' + NN + n : '…';
+    $('bootBar').style.transform = 'scaleX(' + (n ? ok / n : 0) + ')';
+    const el2 = performance.now() - t0;
+    if ((n && ok / n >= 0.85 && el2 > 1200) || el2 > 14000) return end();
+    setTimeout(step, 200);
+  };
+  step();
+}
 function closeSel() {
   sel = null; selPlayer = null; if (selKill) { selKill(); selKill = null; }
   $('sound').classList.remove('show'); $('sel').classList.remove('on'); setTimeout(stream, 50);
@@ -1055,7 +1090,9 @@ addEventListener('keydown', (e) => {
 });
 zoomVars(); settleZoom();
 
-applyTheme(); chips(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; build(); if (!apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
+// YouTube se prépare dès l'ouverture, en même temps que la liste des directs.
+ytApi();
+applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; build(); if (!apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
 if (location.protocol === 'file:') showBanner('YouTube refuse de lire ses vidéos dans un fichier ouvert directement depuis l’ordinateur. Mettez cette page en ligne (Netlify Drop, GitHub Pages, votre site) ou servez-la en local avec « python3 -m http.server », puis ouvrez http://localhost:8000.');
 }
 </script>
