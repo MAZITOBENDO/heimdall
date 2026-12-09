@@ -34,6 +34,8 @@ button,input{font-family:inherit}
 .veil span{display:inline-block;animation:pulse 1.6s ease-in-out infinite}
 .tile .veil span{transform:scale(var(--iz,1))}
 .veil.off{opacity:0}
+.veil.pic{background-size:cover;background-position:center}
+.veil.pic span{display:none}
 #sel .veil{font-size:13px}
 .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .tile .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc((var(--tw,379px) + 7px) * var(--q,1));height:calc((var(--tw,379px) + 7px) * var(--q,1) * .5625 + 183px);transform:translate(-50%,-50%) scale(var(--iq,1))}
@@ -252,7 +254,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 30, CAM_BUDGET = 60;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 12, CAM_BUDGET = 36;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -474,6 +476,7 @@ function mountPlayer(box, vs, opts) {
     if (same && tries[v.id] <= 2) { clear(); load(v); } else { deadOnes.add(v.id); next(); }
   };
   const load = (v) => {
+    if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster(v); }
     wrap = document.createElement('div'); wrap.className = 'yt';
     const tgt = document.createElement('div'); wrap.appendChild(tgt); box.insertBefore(wrap, veil);
     const mine = wrap;
@@ -527,6 +530,7 @@ function mountCam(box, cam, opts) {
   let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null;
   const veil = document.createElement('div'); veil.className = 'veil';
   const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA CAMÉRA…'; veil.appendChild(vt);
+  if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster; }
   box.insertBefore(veil, box.firstChild);
   const wrap = document.createElement('div'); wrap.className = 'yt cam'; box.insertBefore(wrap, veil);
   const reveal = () => { if (shown || killed) return; shown = true; veil.classList.add('off'); if (opts.onPlay) opts.onPlay(); };
@@ -692,10 +696,21 @@ function gone(it) {
   if (it.state === 'gone') return;
   it.state = 'gone';
   if (it.t) { const t = it.t; it.t = null; stopLive(t); t.el.classList.add('out'); setTimeout(() => { unsnap(t); t.el.remove(); }, 400); }
-  // Plusieurs cases peuvent disparaître d'un coup : on ne réorganise le mur qu'une fois.
-  clearTimeout(goneT); goneT = setTimeout(layout, 350);
+  // La case la plus éloignée du centre vient boucher le trou tout de suite ; le reste du mur ne bouge pas.
+  const a = items.indexOf(it);
+  let b = items.length - 1; while (b > a && items[b].state === 'gone') b--;
+  if (it.s && b > a) {
+    const last = items[b]; items[a] = last; items[b] = it;
+    last.s = it.s; if (last.t) placeTile(last.t, last.s); it.s = null;
+    if (!syncQ) syncQ = requestAnimationFrame(sync);
+  }
+  // Le mur n'est réorganisé (pour boucher le bord) que quand on ne le touche plus.
+  clearTimeout(goneT); goneT = setTimeout(function again() {
+    if (drag || zAnim || performance.now() - lastMove < 4000) { goneT = setTimeout(again, 1500); return; }
+    layout();
+  }, 5000);
 }
-let goneT = 0;
+let goneT = 0, lastMove = 0;
 function clampView() {
   if (!grid.gw) return;
   const hh = headerH(), gx0 = ox - grid.gw / 2 * z, gx1 = ox + grid.gw / 2 * z, gy0 = oy - grid.gh / 2 * z, gy1 = oy + grid.gh / 2 * z;
@@ -705,6 +720,7 @@ function clampView() {
 function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerHeight + headerH()) / 2); render(); }
 function place() { world.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + z + ')'; }
 function render() {
+  lastMove = performance.now();
   W = W0 * z; H = H0 * z; clampView(); place();
   if (!syncQ) syncQ = requestAnimationFrame(sync);
   clearTimeout(idleTimer); idleTimer = setTimeout(stream, drag || zAnim ? 400 : 140);
@@ -715,11 +731,14 @@ function inViewT(t) {
 }
 function dist(t) { return Math.hypot(ox + (t.x + t.w / 2) * z - innerWidth / 2, oy + (t.y + H0 / 2) * z - (innerHeight + headerH()) / 2); }
 const cands = (t) => [t.cur || t.d.vid].concat(t.it.alts.filter((v) => !taken.has(v.id)));
+const ytPoster = (v) => 'url("' + snapUrl(v.id) + '"), url("https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg")';
 function goLive(t) {
+  const prev = t.snap && t.snap.img.complete && t.snap.img.naturalWidth ? 'url("' + t.snap.img.src + '")' : '';
   unsnap(t); t.live = true;
-  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { poster: prev || 'url("' + camImg(t.d.cam) + '")', onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
+    poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
     onPick: (v) => { t.cur = v; taken.add(v.id); },
     onFail: () => { t.live = false; t.kill = null; gone(t.it); }
   });
