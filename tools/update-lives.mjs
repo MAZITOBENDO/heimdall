@@ -269,6 +269,29 @@ const CAM_SOURCES = {
     }
     return n;
   },
+  // Autres caméras vidéo (flux HLS en direct) recensées par OpenTrafficCamMap (liste libre, licence MIT) :
+  // aujourd'hui surtout le Tennessee et Hawaï. La Californie vient déjà de Caltrans ; les flux non sécurisés
+  // (http://, refusés par le navigateur sur une page https) sont ignorés. Pas de photo : vérifiées sur leur vidéo (5c).
+  otcm: async () => {
+    const j = await getJSON('https://raw.githubusercontent.com/AidanWelch/OpenTrafficCamMap/master/cameras/USA.json');
+    const NOMS = { Hawaii: 'Hawaï' }, TZ = { Hawaii: () => -10, Tennessee: (lon) => (lon > -85.4 ? -5 : -6) };
+    let n = 0;
+    const walk = (x, path) => {
+      if (Array.isArray(x)) { for (const y of x) walk(y, path); return; }
+      if (!x || typeof x !== 'object') return;
+      if (!('url' in x)) { for (const [k, v] of Object.entries(x)) walk(v, path.concat(k)); return; }
+      const st = path[0] || '';
+      if (x.format !== 'M3U8' || !/^https:\/\/[^/]+\/.+\.m3u8/.test(x.url || '') || st === 'California') return;
+      const lon = +x.longitude || 0;
+      cams['us:' + createHash('sha1').update(x.url).digest('hex').slice(0, 12)] = {
+        name: x.description || 'Caméra', place: (path[1] && !/^other$/i.test(path[1]) ? path[1] + ', ' : '') + (NOMS[st] || st), hls: x.url,
+        tz: TZ[st] ? TZ[st](lon) : Math.round(lon / 15), every: 15000, src: 'DOT ' + (NOMS[st] || st) + ' (OpenTrafficCamMap)', page: 'https://github.com/AidanWelch/OpenTrafficCamMap'
+      };
+      n++;
+    };
+    walk(j, []);
+    return n;
+  },
   // Hong Kong — Transport Department, instantanés routiers (~200), toutes les 2 min.
   hongkong: async () => {
     const r = await fetch('https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml', { headers: { 'User-Agent': 'heimdall-robot (github actions)' } });
@@ -329,7 +352,7 @@ const byHost = async (ids, urlOf, fn, per = 8) => {
 };
 const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
 {
-  const now = Date.now(), all = Object.keys(cams), hashes = {}, unknown = new Set();
+  const now = Date.now(), all = Object.keys(cams).filter((id) => cams[id].img), hashes = {}, unknown = new Set();
   await byHost(all, (id) => cams[id].img, async (id) => {
     let ok = false, h = '', hs = 0;
     try {
@@ -370,8 +393,8 @@ const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
   writeFileSync('cam-check.json', JSON.stringify({ cams: camCheck, bad: [...badHash].slice(-500) }) + '\n');
   sources.verif = { vérifiées: all.length, ...stat };
 }
-// 5c) Flux vidéo des caméras (Caltrans HLS) : gardés seulement s'ils répondent et autorisent la lecture
-// depuis un autre site (en-tête CORS), sinon la case reste en images.
+// 5c) Flux vidéo des caméras (HLS) : gardés seulement s'ils répondent et autorisent la lecture
+// depuis un autre site (en-tête CORS) ; sinon la caméra reste en images, ou disparaît si elle n'a pas de photo.
 {
   const withHls = Object.keys(cams).filter((id) => cams[id].hls);
   let ok = 0;
@@ -382,7 +405,7 @@ const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
       const acao = r.headers.get('access-control-allow-origin') || '';
       good = r.ok && (acao === '*' || /github\.io/.test(acao)) && /#EXTM3U/.test((await r.text()).slice(0, 200));
     } catch (_) {}
-    if (good) ok++; else cams[id].hls = '';
+    if (good) ok++; else if (cams[id].img) cams[id].hls = ''; else delete cams[id];
   }, 12);
   sources.videoDirect = ok + ' / ' + withHls.length + ' flux vidéo lisibles';
 }

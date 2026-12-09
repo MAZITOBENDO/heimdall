@@ -302,7 +302,7 @@ const SYN = [
   'autriche austria', 'grece greece', 'norvege norway norge', 'suede sweden sverige', 'danemark denmark', 'finlande finland suomi', 'islande iceland',
   'pays bas|netherlands|holland|hollande', 'belgique belgium', 'pologne poland', 'bresil brazil brasil', 'mexique mexico', 'chine china', 'coree korea',
   'thailande thailand', 'indonesie indonesia', 'australie australia', 'turquie turkey turkiye', 'egypte egypt', 'croatie croatia hrvatska', 'irlande ireland',
-  'ecosse scotland', 'afrique du sud|south africa', 'nouvelle zelande|new zealand', 'russie russia', 'inde india', 'maroc morocco', 'caraibes caribbean',
+  'ecosse scotland', 'hawai hawaii honolulu oahu', 'tennessee nashville memphis knoxville chattanooga', 'afrique du sud|south africa', 'nouvelle zelande|new zealand', 'russie russia', 'inde india', 'maroc morocco', 'caraibes caribbean',
   'plage beach playa praia spiaggia', 'mer sea ocean oceano', 'port harbour harbor marina porto', 'bateau boat ship ferry navire cruise croisiere',
   'aeroport airport', 'avion plane aircraft airplane jet planespotting', 'train railway rail gare station railroad trains', 'trafic traffic highway autoroute motorway freeway road route',
   'rue street calle strada', 'pont bridge ponte', 'monument landmark', 'montagne mountain alpes alps', 'neige snow ski', 'volcan volcano eruption',
@@ -685,7 +685,7 @@ function camLoad(img, url, alive) {
   };
   if (q.n < 4) go(); else q.w.push(go);
 }
-// Santé des sources vidéo : si les caméras d'un serveur échouent 3 fois sans jamais démarrer dans ce navigateur
+// Santé des sources vidéo : si les caméras d'un serveur échouent 5 fois sans jamais démarrer dans ce navigateur
 // (serveur bloqué depuis ce pays, trop lent…) alors que le reste fonctionne, on l'écarte 6 h et le mur se refait sans lui.
 const BADHOST_KEY = 'heimdall-badhost', hostStat = {};
 const badHosts = new Set(Object.entries(store.get(BADHOST_KEY, {}) || {}).filter(([, t]) => Date.now() < t).map(([h]) => h));
@@ -694,7 +694,13 @@ let anyCamOk = false;
 function hostOk(h) { (hostStat[h] ||= { ok: 0, f: 0 }).ok++; anyCamOk = true; }
 function hostFail(h) {
   const st = (hostStat[h] ||= { ok: 0, f: 0 }); st.f++;
-  if (st.ok || st.f < 3 || badHosts.has(h) || !(anyCamOk || everPlayed)) return;
+  if (!st.t0) st.t0 = Date.now();
+  // Les échecs arrivent souvent avant les flux lents qui, eux, finissent par démarrer : on juge 15 s après le premier échec.
+  if (st.f === 5) setTimeout(() => hostJudge(h), Math.max(0, st.t0 + 15000 - Date.now()));
+}
+function hostJudge(h) {
+  const st = hostStat[h];
+  if (!st || st.ok || badHosts.has(h) || !(anyCamOk || everPlayed)) return;
   badHosts.add(h);
   const m = store.get(BADHOST_KEY, {}) || {}; m[h] = Date.now() + 6 * 3600e3; store.set(BADHOST_KEY, m);
   if (!sel) setTimeout(build, 300);
@@ -711,6 +717,7 @@ function mountCam(box, cam, opts) {
   const stopVideo = () => { clearTimeout(timer); clearInterval(vwd); if (hls) { try { hls.destroy(); } catch (_) {} hls = null; } if (video) { video.remove(); video = null; } };
   const images = () => {
     stopVideo(); if (killed) return;
+    if (!cam.img) { kill(); opts.onFail(); return; }
     timer = setTimeout(() => { if (!shown && !killed) { kill(); opts.onFail(); } }, 10000);
     const a = new Image(), b = new Image(); let front = a;
     for (const im of [a, b]) { im.className = 'snap'; im.alt = ''; im.style.opacity = 0; wrap.appendChild(im); }
@@ -952,8 +959,9 @@ function goLive(t) {
   });
 }
 const snapUrl = (id) => 'https://i.ytimg.com/vi/' + id + '/mqdefault_live.jpg?t=' + Math.floor(Date.now() / 60000);
-const camImg = (c) => c.img + (c.img.includes('?') ? '&' : '?') + 't=' + Date.now();
+const camImg = (c) => (c.img ? c.img + (c.img.includes('?') ? '&' : '?') + 't=' + Date.now() : '');
 function snapTile(t) {
+  if (t.d.cam && !t.d.cam.img) return; // caméra vidéo sans photo : la case garde sa couleur en attendant
   if (t.d.cam) {
     const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
     img.onerror = () => gone(t.it);
