@@ -282,46 +282,65 @@ for (const [name, fn] of Object.entries(CAM_SOURCES)) {
   try { sources[name] = await fn(); } catch (e) { sources[name] = 'erreur : ' + String(e.message).slice(0, 120); }
 }
 
-// 5b) Vérifie les images des caméras : on retire celles qui ne répondent pas et les images « hors service »
-// (« Temporarily Unavailable »…), reconnues parce que la même image exacte sort de plusieurs caméras.
-// Chaque caméra est revérifiée toutes les 3 h environ (un tiers par passage), les nouvelles tout de suite.
+// 5b) Vérifie les images des caméras à chaque passage : on retire celles qui ne répondent pas et les images
+// « hors service » (« Temporarily Unavailable » blanches, écrans noirs, ou même image exacte sur plusieurs caméras).
+// Au passage, chaque image est réduite en vignette 64×36 : elles forment la mosaïque affichée quand on dézoome.
 // L'état des vérifications est gardé à part (cam-check.json) pour ne pas alourdir lives.json.
 const checkFile = existsSync('cam-check.json') ? JSON.parse(readFileSync('cam-check.json', 'utf8')) : {};
 const camCheck = checkFile.cams || {}, badHash = new Set(checkFile.bad || []);
+let jpeg = null; try { jpeg = (await import('jpeg-js')).default; } catch (_) {}
+const TW = 64, TH = 36, thumbs = new Map();
+const decodeJpg = (buf) => { try { return jpeg.decode(buf, { useTArray: true, formatAsRGBA: false, maxMemoryUsageInMB: 512 }); } catch (_) { return null; } };
+// Part de pixels presque blancs / presque noirs (échantillonnés).
+const looks = (im) => {
+  let n = 0, white = 0, black = 0;
+  for (let i = 0; i < im.data.length; i += 3 * 17) { const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; n++; if (r > 232 && g > 232 && b > 232) white++; else if (r < 14 && g < 14 && b < 14) black++; }
+  return { white: white / (n || 1), black: black / (n || 1) };
+};
+// Vignette 16:9 recadrée au centre, moyenne par bloc.
+const thumbOf = (im) => {
+  const { width: w, height: h, data } = im; if (!w || !h) return null;
+  let cw = w, ch = Math.round((w * 9) / 16); if (ch > h) { ch = h; cw = Math.round((h * 16) / 9); }
+  const x0 = (w - cw) >> 1, y0 = (h - ch) >> 1, out = Buffer.alloc(TW * TH * 3);
+  for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
+    const sx0 = x0 + Math.floor((tx * cw) / TW), sx1 = Math.max(sx0 + 1, x0 + Math.floor(((tx + 1) * cw) / TW));
+    const sy0 = y0 + Math.floor((ty * ch) / TH), sy1 = Math.max(sy0 + 1, y0 + Math.floor(((ty + 1) * ch) / TH));
+    const stx = Math.max(1, (sx1 - sx0) >> 2), sty = Math.max(1, (sy1 - sy0) >> 2);
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = sy0; y < sy1; y += sty) for (let x = sx0; x < sx1; x += stx) { const i = (y * w + x) * 3; r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
+    const o = (ty * TW + tx) * 3; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n;
+  }
+  return out;
+};
+// Téléchargements regroupés par serveur (8 à la fois par serveur, pour ne pas se faire refuser).
+const byHost = async (ids, urlOf, fn, per = 8) => {
+  const groups = {};
+  for (const id of ids) { let h = ''; try { h = new URL(urlOf(id)).host; } catch (_) {} (groups[h] ||= []).push(id); }
+  await Promise.all(Object.values(groups).map((g) => { let k = 0; return Promise.all(Array.from({ length: Math.min(per, g.length) }, async () => { while (k < g.length) await fn(g[k++]); })); }));
+};
+const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
 {
-  const now = Date.now(), CHECK_EVERY = 3 * 3600e3, all = Object.keys(cams);
-  // Décodeur JPEG (installé par le workflow) : sert à reconnaître une image « hors service » blanche ou noire.
-  let jpeg = null; try { jpeg = (await import('jpeg-js')).default; } catch (_) {}
-  const V = jpeg ? 2 : 1;
-  const todo = all.filter((id) => !camCheck[id] || (camCheck[id].v || 1) < V || now - camCheck[id].t > CHECK_EVERY * (0.67 + Math.random() * 0.66));
-  // Part de pixels presque blancs / presque noirs (échantillonnés).
-  const looks = (buf) => {
+  const now = Date.now(), all = Object.keys(cams), hashes = {}, unknown = new Set();
+  await byHost(all, (id) => cams[id].img, async (id) => {
+    let ok = false, h = '', hs = 0;
     try {
-      const im = jpeg.decode(buf, { useTArray: true, formatAsRGBA: false, maxMemoryUsageInMB: 256 });
-      let n = 0, white = 0, black = 0;
-      for (let i = 0; i < im.data.length; i += 3 * 17) { const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; n++; if (r > 232 && g > 232 && b > 232) white++; else if (r < 14 && g < 14 && b < 14) black++; }
-      return n ? { white: white / n, black: black / n } : null;
-    } catch (_) { return null; }
-  };
-  const hashes = {}; let k = 0;
-  const worker = async () => {
-    while (k < todo.length) {
-      const id = todo[k++];
-      let ok = false, h = '';
-      try {
-        const r = await fetch(cams[id].img, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'heimdall-robot (github actions)' } });
-        const ct = r.headers.get('content-type') || '';
-        if (r.ok && !/html|json|text/.test(ct)) {
-          const buf = Buffer.from(await r.arrayBuffer());
-          const lk = jpeg && /jpe?g/i.test(ct + cams[id].img) ? looks(buf) : null;
-          if (lk && (lk.white > 0.55 || lk.black > 0.92)) { camCheck[id] = { t: now, ok: false, h: '', v: V, hs: 1 }; continue; }
-          if (buf.length > 2000) { ok = true; h = createHash('sha1').update(buf).digest('hex').slice(0, 16); (hashes[h] ||= []).push(id); }
+      const r = await fetch(cams[id].img, { signal: AbortSignal.timeout(15000), headers: UA });
+      // Serveur saturé : on ne conclut rien, on garde l'avis précédent.
+      if (r.status === 429 || r.status >= 500) { unknown.add(id); return; }
+      const ct = r.headers.get('content-type') || '';
+      if (r.ok && !/html|json|text/.test(ct)) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        const im = jpeg && /jpe?g/i.test(ct + cams[id].img) ? decodeJpg(buf) : null;
+        const lk = im ? looks(im) : null;
+        if (lk && (lk.white > 0.55 || lk.black > 0.92)) hs = 1;
+        else if (buf.length > 2000) {
+          ok = true; h = createHash('sha1').update(buf).digest('hex').slice(0, 16); (hashes[h] ||= []).push(id);
+          if (im) { const t = thumbOf(im); if (t) thumbs.set(id, t); }
         }
-      } catch (_) {}
-      camCheck[id] = { t: now, ok, h, v: V };
-    }
-  };
-  await Promise.all(Array.from({ length: 32 }, worker));
+      }
+    } catch (e) { if (e && e.name === 'TimeoutError') { unknown.add(id); return; } }
+    camCheck[id] = { t: now, ok, h, hs };
+  });
   for (const [h, g] of Object.entries(hashes)) if (g.length >= 3) badHash.add(h);
   // Si aucune image d'une source ne répond au robot, c'est le robot qui est bloqué (pas les caméras) : on les garde.
   const okBy = {};
@@ -329,17 +348,18 @@ const camCheck = checkFile.cams || {}, badHash = new Set(checkFile.bad || []);
   const stat = {};
   for (const id of all) {
     const c = camCheck[id], src = id.split(':')[0];
-    const st = (stat[src] ||= { ok: 0, mort: 0, hs: 0 });
+    const st = (stat[src] ||= { ok: 0, mort: 0, hs: 0, incertain: 0 });
     if (!okBy[src]) { st.ok++; st.nonVérifiable = true; continue; }
+    if (unknown.has(id) && (!c || c.ok)) { st.incertain++; continue; }
     if (c && c.hs) { st.hs++; delete cams[id]; }
     else if (!c || !c.ok) { st.mort++; delete cams[id]; }
-    else if (badHash.has(c.h)) { st.hs++; delete cams[id]; }
+    else if (badHash.has(c.h)) { st.hs++; delete cams[id]; thumbs.delete(id); }
     else st.ok++;
   }
   const known = new Set(all);
   for (const id of Object.keys(camCheck)) if (!known.has(id)) delete camCheck[id];
   writeFileSync('cam-check.json', JSON.stringify({ cams: camCheck, bad: [...badHash].slice(-500) }) + '\n');
-  sources.verif = { vérifiées: todo.length, ...stat };
+  sources.verif = { vérifiées: all.length, ...stat };
 }
 const camIds = Object.keys(cams);
 
@@ -364,6 +384,41 @@ const used = new Set(Object.values(sets).flat());
 const outVideos = {};
 for (const id of used) if (videos[id]) outVideos[id] = videos[id];
 const total = used.size;
-if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, youtube: Object.keys(outVideos).length, sources, videos: outVideos, cams, sets, found, extra, meta, channels, handles }) + '\n');
+
+// 7) Mosaïque : vignettes des directs YouTube (image du direct) et des caméras, rangées en planches de 64×64.
+// Les planches sont publiées sur la branche « sprites » (pas dans l'historique de main) ; la page les affiche
+// tout de suite, avant que chaque image ne se charge, et seules quand on dézoome.
+let sprites = null;
+if (jpeg && total) {
+  await byHost(Object.keys(outVideos), () => 'https://i.ytimg.com/', async (id) => {
+    for (const u of ['mqdefault_live.jpg', 'mqdefault.jpg']) {
+      try {
+        const r = await fetch('https://i.ytimg.com/vi/' + id + '/' + u, { signal: AbortSignal.timeout(10000), headers: UA });
+        if (!r.ok) continue;
+        const im = decodeJpg(Buffer.from(await r.arrayBuffer())); const t = im && thumbOf(im);
+        if (t) { thumbs.set('yt:' + id, t); return; }
+      } catch (_) {}
+    }
+  }, 16);
+  const order = Object.keys(outVideos).map((id) => 'yt:' + id).concat(camIds.filter((id) => id in cams)).filter((k) => thumbs.has(k));
+  const PER = 64, N = PER * PER, sheets = Math.ceil(order.length / N);
+  const { mkdirSync, rmSync } = await import('node:fs');
+  rmSync('sprites', { recursive: true, force: true }); mkdirSync('sprites');
+  for (let k = 0; k < sheets; k++) {
+    const part = order.slice(k * N, (k + 1) * N), rows = Math.ceil(part.length / PER), W = PER * TW, H = rows * TH;
+    const data = Buffer.alloc(W * H * 4, 255);
+    part.forEach((key, i) => {
+      const t = thumbs.get(key), cx = (i % PER) * TW, cy = Math.floor(i / PER) * TH;
+      for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const s = (y * TW + x) * 3, d = ((cy + y) * W + cx + x) * 4; data[d] = t[s]; data[d + 1] = t[s + 1]; data[d + 2] = t[s + 2]; }
+      const idx = k * N + i;
+      if (key.startsWith('yt:')) outVideos[key.slice(3)].sp = idx; else cams[key].sp = idx;
+    });
+    writeFileSync('sprites/s' + k + '.jpg', jpeg.encode({ width: W, height: H, data }, 72).data);
+  }
+  const repo = process.env.GITHUB_REPOSITORY;
+  sprites = { base: repo ? 'https://raw.githubusercontent.com/' + repo + '/sprites/' : 'sprites/', n: sheets, t: order.length, per: PER, w: TW, h: TH, v: Date.now() };
+  sources.mosaique = order.length + ' vignettes, ' + sheets + ' planche(s)';
+}
+if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, youtube: Object.keys(outVideos).length, sources, sprites, videos: outVideos, cams, sets, found, extra, meta, channels, handles }) + '\n');
 console.log(`${total} directs différents (${Object.keys(outVideos).length} YouTube, ${camIds.length} caméras publiques ${JSON.stringify(sources)}) · ${searches} recherches · ${crawled} chaînes lues (+${added}) · ${Object.keys(channels).length} chaînes connues · ~${units} unités${notes.length ? ' · ' + notes.join(' · ') : ''}`);
 if (!total && notes.some((n) => !/quota/.test(n))) process.exit(1);
