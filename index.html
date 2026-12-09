@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Heimdall — mur de caméras en direct</title>
+<!-- Kit Adobe Fonts (facultatif) : collez ici la balise <link> de votre projet web fonts.adobe.com
+     (Eurostile, Microgramma Extd D, Letter Gothic Std). Sans kit, Saira, Michroma et IBM Plex Mono les remplacent. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="preconnect" href="https://www.google.com">
+<link rel="preconnect" href="https://www.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Mono:wght@400;500&family=Saira:wght@400;500;700&display=swap">
+<style>
+:root{
+  --main:#1A6F95;--light:#D6EEF7;--ink:#0F3F55;--tc:rgba(26,111,149,.85);
+  --f-etiq:'eurostile','Eurostile','Saira',sans-serif;
+  --f-chif:'microgramma-extended','Microgramma Extd D','Michroma',sans-serif;
+  --f-mach:'letter-gothic-std','Letter Gothic Std','IBM Plex Mono',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
+button,input{font-family:inherit}
+#wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
+#wall.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.tile{position:absolute;left:0;top:0;width:379px;height:215px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
+.tile.out{opacity:0}
+.yt{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:inherit;color:#fff;font:500 10px var(--f-etiq);letter-spacing:.24em;text-align:center;transition:opacity .8s ease;pointer-events:none}
+.veil span{display:inline-block;animation:pulse 1.6s ease-in-out infinite}
+.tile .veil span{transform:scale(var(--iz,1))}
+.veil.off{opacity:0}
+#sel .veil{font-size:13px}
+.yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tile .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc(386px * var(--q,1));height:calc(386px * var(--q,1) * .5625 + 183px);transform:translate(-50%,-50%) scale(var(--iq,1))}
+#sel .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:max(100vw,177.78vh);height:calc(max(100vw,177.78vh) * .5625 + 260px);transform:translate(-50%,-50%)}
+@keyframes pulse{50%{opacity:.35}}
+.snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px);pointer-events:none}
+.lbl{position:absolute;top:calc(8px * var(--iz,1));left:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 0;max-width:calc(379px * var(--z,1) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;font:11px var(--f-mach);color:#fff;background:var(--tc)}
+.tile:hover .lbl{background:#fff;color:#111}
+.dot{position:absolute;top:calc(11px * var(--iz,1));right:calc(11px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:100% 0;width:8px;height:8px;border-radius:50%;background:#FF3B1F;box-shadow:0 0 0 1px #fff;animation:blink 1.4s steps(1) infinite}
+@keyframes blink{50%{opacity:.15}}
+.time{position:absolute;left:50%;bottom:calc(8px * var(--iz,1));transform:translateX(-50%) scale(var(--iz,1));transform-origin:50% 100%;padding:4px calc(7px - .04em) 4px 7px;background:var(--tc);border:1px solid #fff;color:#fff;font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap;text-box:trim-both cap alphabetic}
+.msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(8px * var(--iz,1));padding:0 24px;color:#fff;font:500 11px var(--f-etiq);letter-spacing:.2em;text-align:center}
+.msg>*{transform:scale(var(--iz,1));max-width:calc(379px * var(--z,1) - 28px);text-wrap:balance}
+.msg a{color:#fff;font:11px var(--f-mach);letter-spacing:.04em}
+#wall.small .msg,#wall.small .veil span{display:none}
+#wall.tiny .lbl,#wall.tiny .time,#wall.tiny .dot{display:none}
+#zoom{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--main)}
+#zoom button{width:34px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;background:#fff;border:0;cursor:pointer}
+#zoom button:hover{background:var(--light)}
+#zoom button:disabled{opacity:.3;cursor:default;background:#fff}
+#zoom output{min-width:62px;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--main);border-right:1px solid var(--main);font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+
+header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direction:column}
+.bar1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:6px 14px;background:var(--main);color:#fff;border-bottom:1px solid #fff}
+.brand{display:flex;align-items:center;gap:6px}
+.brand b{font:700 18px var(--f-etiq);letter-spacing:-.01em}
+.brand small{margin-left:8px;font-size:10px;font-weight:500;letter-spacing:.3em}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:28px;height:28px;border:1px solid rgba(255,255,255,.5);cursor:pointer}
+.sw[aria-pressed="true"]{border:3px solid #fff}
+.btn{min-height:28px;padding:0 10px 0 12px;font-weight:700;font-size:11px;letter-spacing:.16em;cursor:pointer;border:1px solid #fff}
+.btn.solid{background:#fff;color:var(--main);border-color:#fff}
+.btn.ghost{background:transparent;color:#fff}
+.bar2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 14px;background:var(--light);color:var(--ink);border-bottom:1px solid var(--main)}
+.bar2 label{font-size:10px;font-weight:700;letter-spacing:.2em;margin-right:4px}
+#chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 320px;min-width:0;padding:1px 0;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none}
+#q{height:26px;width:210px;padding:0 8px;background:#fff;border:1px solid var(--main);font-size:12px;color:var(--ink);outline-color:var(--main)}
+.chip{min-height:26px;padding:0 7px 0 9px;background:transparent;color:var(--ink);border:1px solid var(--main);font-weight:700;font-size:10px;letter-spacing:.16em;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--main);color:#fff}
+#count{margin-left:auto;font:11px var(--f-mach)}
+#hint{position:absolute;left:14px;bottom:14px;z-index:4;padding:5px 10px;background:#fff;color:var(--ink);font:11px var(--f-mach);pointer-events:none}
+#banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;max-width:min(640px,calc(100% - 28px));padding:10px 14px;background:#B8322A;color:#fff;font:12px/1.5 var(--f-mach);display:none}
+#empty{position:absolute;top:80px;left:0;right:0;bottom:0;z-index:3;display:none;align-items:center;justify-content:center;padding:24px;background:var(--main);color:#fff;font-size:14px;letter-spacing:.16em;text-align:center;pointer-events:none}
+
+#sel{position:absolute;inset:0;z-index:10;display:none;background:#0E131D;color:#fff;overflow:hidden}
+#sel.on{display:block}
+#sel .yt{inset:0;overflow:hidden}
+#sound{pointer-events:auto;align-self:flex-start;min-height:44px;padding:0 14px 0 16px;display:none;align-items:center;gap:10px;background:#fff;color:var(--main);border:none;font-weight:700;font-size:12px;letter-spacing:.18em;cursor:pointer}
+#sound.show{display:flex}
+#sel .shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(14,19,29,.75) 0%,rgba(14,19,29,0) 26%,rgba(14,19,29,0) 60%,rgba(14,19,29,.85) 100%)}
+#sel .top{position:absolute;top:28px;left:32px;right:32px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;pointer-events:none}
+#sel .top>div{display:flex;flex-direction:column;gap:10px}
+#selNum{font:14px var(--f-mach)}
+.stamp{align-self:flex-start;border:3px solid #fff;background:var(--tc);padding:4px 9px 4px 12px;font-weight:700;font-size:13px;letter-spacing:.22em;transform:rotate(-3deg)}
+#close{pointer-events:auto;width:52px;height:52px;background:#fff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#sel .bottom{position:absolute;left:32px;right:32px;bottom:72px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:24px;pointer-events:none}
+#selCity{font:700 clamp(40px,7vw,104px)/.95 'neue-haas-grotesk-display','Neue Haas Grotesk Display Pro','Helvetica Neue',Helvetica,Arial,sans-serif;letter-spacing:-.02em;text-transform:uppercase;text-wrap:balance}
+#selMeta{font-size:14px;letter-spacing:.24em;text-transform:uppercase;margin-top:8px}
+#selSrc{margin-top:10px;font:12px var(--f-mach);pointer-events:auto}
+#selSrc a{color:#fff}
+.figs{display:flex;gap:28px}
+.figs>div{border-top:1px solid #fff;padding-top:6px}
+.figs span{display:block;font-size:10px;letter-spacing:.2em}
+#selTime{font:700 38px/1 var(--f-chif);font-variant-numeric:tabular-nums}
+#selRef{font:28px/38px var(--f-mach)}
+#selMsg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:14px;letter-spacing:.2em;text-align:center}
+#selMsg a{color:#fff;font:13px var(--f-mach);letter-spacing:.04em}
+
+dialog{max-width:560px;width:calc(100% - 32px);border:0;padding:0;background:var(--light);color:var(--ink)}
+dialog::backdrop{background:rgba(14,19,29,.6)}
+.dlg-h{padding:14px 20px;background:var(--main);color:#fff;font-weight:700;font-size:13px;letter-spacing:.2em}
+.dlg-b{padding:20px;display:flex;flex-direction:column;gap:14px;font:13px/1.6 var(--f-mach)}
+.dlg-b ol{margin:0;padding-left:20px}
+.dlg-b a{color:var(--ink)}
+.dlg-b input{height:44px;padding:0 10px;border:1px solid var(--main);background:#fff;font:14px var(--f-mach);color:var(--ink);width:100%}
+.dlg-f{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg-f .btn{min-height:44px;border-color:var(--main)}
+.dlg-f .btn.ghost{color:var(--main)}
+.dlg-f .btn.solid{background:var(--main);color:#fff}
+.small{font-size:11px;opacity:.85}
+</style>
+</head>
+<body>
+<div id="wall" aria-label="Mur de caméras : cliquer-glisser pour explorer, cliquer sur une caméra pour l’ouvrir"></div>
+
+<header>
+  <div class="bar1">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="2 2 196 196" role="img" aria-label="Logo Heimdall">
+        <path d="M100 18 L182 162 L18 162 Z" fill="none" stroke="#fff" stroke-width="12"/>
+        <circle cx="100" cy="112" r="70" fill="none" stroke="#fff" stroke-width="12"/>
+        <path d="M106.6 29.6 L122.5 57.4 M41.6 120.5 L25.8 148.3 M133 162 L165 162" fill="none" style="stroke:var(--main)" stroke-width="22"/>
+        <path d="M106.6 29.6 L122.5 57.4 M41.6 120.5 L25.8 148.3 M133 162 L165 162" fill="none" stroke="#fff" stroke-width="12"/>
+        <path d="M68.2 49.6 A70 70 0 0 1 103.7 42.1 M169.9 116.5 A70 70 0 0 1 158.2 150.8 M65.6 173.0 A70 70 0 0 1 39.7 147.6" fill="none" style="stroke:var(--main)" stroke-width="22"/>
+        <path d="M68.2 49.6 A70 70 0 0 1 103.7 42.1 M169.9 116.5 A70 70 0 0 1 158.2 150.8 M65.6 173.0 A70 70 0 0 1 39.7 147.6" fill="none" stroke="#fff" stroke-width="12"/>
+        <path d="M100 60 L146.8 141 L53.2 141 Z" fill="#fff"/>
+        <path d="M72 116 Q100 90 128 116 Q100 142 72 116 Z" style="fill:var(--main)"/>
+        <circle cx="100" cy="116" r="11" fill="#fff"/>
+        <path d="M94 110 V117 A6 6 0 0 0 106 117 V110" fill="none" style="stroke:var(--main)" stroke-width="3.5"/>
+      </svg>
+      <b>HEIMDALL</b><small>CAMÉRAS EN DIRECT</small>
+    </div>
+    <div class="tools">
+      <button class="sw" id="tBleu" style="background:#1A6F95" aria-label="Thème bleu"></button>
+      <button class="sw" id="tVert" style="background:#1E7A52" aria-label="Thème vert"></button>
+      <button class="btn solid" id="random">ALÉATOIRE</button>
+      <button class="btn ghost" id="center">RECENTRER</button>
+      <button class="btn ghost" id="refresh" title="Chercher à nouveau les directs en cours">ACTUALISER</button>
+      <button class="btn ghost" id="keyBtn">CLÉ YOUTUBE</button>
+    </div>
+  </div>
+  <div class="bar2">
+    <label for="q">MOT CLÉ</label>
+    <input id="q" type="search" placeholder="ville, thème… puis Entrée" enterkeyhint="search" autocomplete="off">
+    <div id="chips" role="group" aria-label="Filtres de directs"></div>
+    <span id="count"></span>
+  </div>
+</header>
+
+<div id="empty"></div>
+<div id="hint">GLISSER POUR EXPLORER · MOLETTE POUR ZOOMER · CLIQUER POUR OUVRIR</div>
+<div id="zoom" role="group" aria-label="Zoom du mur">
+  <button type="button" id="zOut" aria-label="Dézoomer" title="Dézoomer (−)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6 H11" style="stroke:var(--main)" stroke-width="2"/></svg></button>
+  <output id="zVal" title="Revenir à 100 % (0)">100 %</output>
+  <button type="button" id="zIn" aria-label="Zoomer" title="Zoomer (+)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6 H11 M6 1 V11" style="stroke:var(--main)" stroke-width="2"/></svg></button>
+</div>
+<div id="banner" role="status"></div>
+
+<section id="sel" aria-label="Caméra ouverte">
+  <div id="selMsg"></div>
+  <div class="shade"></div>
+  <div class="top">
+    <div><span id="selNum"></span><span class="stamp">EN DIRECT</span><button id="sound" type="button"><svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M1 5.5 H5 L10 1.5 V14.5 L5 10.5 H1 Z" style="fill:var(--main)"/><path d="M13 4.5 Q15.5 8 13 11.5 M15 2.5 Q19 8 15 13.5" fill="none" style="stroke:var(--main)" stroke-width="1.6"/></svg>ACTIVER LE SON</button></div>
+    <button id="close" aria-label="Fermer la caméra"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2 L12 12 M12 2 L2 12" style="stroke:var(--main)" stroke-width="2.5"/></svg></button>
+  </div>
+  <div class="bottom">
+    <div style="min-width:0">
+      <div id="selCity"></div>
+      <div id="selMeta"></div>
+      <div id="selSrc"></div>
+    </div>
+    <div class="figs">
+      <div><span>HEURE LOCALE</span><div id="selTime"></div></div>
+      <div><span>RÉF.</span><div id="selRef"></div></div>
+    </div>
+  </div>
+</section>
+
+<dialog id="keyDlg">
+  <form method="dialog">
+    <div class="dlg-h">CLÉ YOUTUBE</div>
+    <div class="dlg-b">
+      <div>Le mur trouve tout seul, pour chaque ville, un direct YouTube en cours et le lance dans la vignette. Il lui faut pour ça une clé gratuite de l’API YouTube :</div>
+      <ol>
+        <li>Ouvrez <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">la console Google Cloud</a>, créez un projet et activez « YouTube Data API v3 ».</li>
+        <li>Menu Identifiants › Créer des identifiants › Clé API.</li>
+        <li>Restreignez la clé à l’adresse de votre site (référents HTTP) et à YouTube Data API v3, puis collez-la ici.</li>
+      </ol>
+      <label for="keyIn" class="small">CLÉ API (elle reste dans ce navigateur)</label>
+      <input id="keyIn" autocomplete="off" spellcheck="false" placeholder="AIza…">
+      <div class="small">Chaque recherche YouTube puise dans un quota gratuit limité par jour. Les directs trouvés sont donc gardés 7 jours et simplement revérifiés toutes les 30 minutes (presque gratuit) ; seules les villes à l’écran sont cherchées.</div>
+    </div>
+    <div class="dlg-b" style="padding-top:0">
+      <div class="dlg-f">
+        <button class="btn ghost" value="cancel">FERMER</button>
+        <button class="btn solid" id="keySave" value="ok">ENREGISTRER</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+{
+const CAMS = [
+['Shibuya','Japon','Ville',9],['Times Square','États-Unis','Ville',-5],['Reykjavik','Islande','Port',0],['Venise','Italie','Canal',1],
+['Rio de Janeiro','Brésil','Plage',-3],['Le Cap','Afrique du Sud','Port',2],['Zermatt','Suisse','Montagne',1],['Séoul','Corée du Sud','Ville',9],
+['Dubaï','Émirats','Ville',4],['Sydney','Australie','Port',11],['Amsterdam','Pays-Bas','Canal',1],['Honolulu','États-Unis','Plage',-10],
+['Hong Kong','Chine','Ville',8],['Prague','Tchéquie','Ville',1],['Bangkok','Thaïlande','Rue',7],['Marseille','France','Port',1],
+['Tromsø','Norvège','Aurores',1],['Mexico','Mexique','Ville',-6],['Istanbul','Turquie','Détroit',3],['Masai Mara','Kenya','Faune',3],
+['Bali','Indonésie','Plage',8],['Londres','Royaume-Uni','Rue',0],['Banff','Canada','Montagne',-7],['Lisbonne','Portugal','Ville',0]
+];
+const LIVE = { 'Shibuya':'Shibuya Crossing', 'Times Square':'Times Square New York', 'Reykjavik':'Reykjavik', 'Venise':'Venice Italy', 'Rio de Janeiro':'Copacabana Rio de Janeiro', 'Le Cap':'Cape Town', 'Zermatt':'Zermatt Matterhorn', 'Séoul':'Seoul', 'Dubaï':'Dubai', 'Sydney':'Sydney Harbour', 'Amsterdam':'Amsterdam', 'Honolulu':'Waikiki Honolulu', 'Hong Kong':'Hong Kong Victoria Harbour', 'Prague':'Prague', 'Bangkok':'Bangkok', 'Marseille':'Marseille', 'Tromsø':'Tromsø', 'Mexico':'Mexico City', 'Istanbul':'Istanbul Bosphorus', 'Masai Mara':'Africa wildlife waterhole', 'Bali':'Bali beach', 'Londres':'London', 'Banff':'Banff', 'Lisbonne':'Lisbon' };
+const THEMES = {
+  bleu: { main:'#1A6F95', light:'#D6EEF7', ink:'#0F3F55', tc:'rgba(26,111,149,0.85)', bgs:['#6E8C99','#7F9CA8','#5F7E8C','#8AA6B1','#6A8895','#5A7684','#7896A3','#557180'] },
+  vert: { main:'#1E7A52', light:'#D5EFE1', ink:'#0D3B27', tc:'rgba(30,122,82,0.85)', bgs:['#6E9483','#7FA593','#5F8574','#8AAE9D','#6A8F7E','#5A7E6D','#78A08D','#557A69'] }
+};
+const TAGS = { Plage:'mer soleil surf', Montagne:'neige ski nature', Port:'mer bateaux', Canal:'eau bateaux', Ville:'foule urbain nuit', Rue:'foule urbain', Faune:'animaux nature safari', Aurores:'nuit ciel nature', 'Détroit':'mer bateaux' };
+const FILTERS = [
+['Aéroport','airport live cam planes'],['Avions','plane spotting live'],['Ville','city live cam'],['Rue','street live cam'],['Trafic','traffic highway live cam'],
+['Trains','train live cam railway'],['Ponts','bridge live cam'],['Monuments','landmark live cam'],['Plage','beach live cam'],['Surf','surf live cam'],
+['Port','harbor live cam ships'],['Bateaux','ship live cam'],['Océan','underwater reef live cam'],['Aquarium','aquarium live cam'],['Lac','lake live cam'],
+['Rivière','river live cam'],['Montagne','mountain live cam'],['Ski','ski resort live cam'],['Neige','snow live cam'],['Volcan','volcano live cam'],
+['Désert','desert live cam'],['Forêt','forest live cam'],['Aurores','northern lights live cam'],['Espace','ISS live earth from space'],['Météo','storm weather live cam'],
+['Nuit','night skyline live cam'],['Animaux','animal live cam'],['Safari','africa wildlife live cam'],['Oiseaux','bird nest live cam'],['Zoo','zoo live cam'],
+['Ferme','farm animals live cam'],['Chats','kitten live cam'],['Chiens','puppy live cam']
+];
+const ZONES = [[9,'tokyo|japan|japon|osaka|haneda|narita|kyoto|shibuya|seoul|korea|incheon|busan'],[8,'hong kong|china|beijing|shanghai|taipei|taiwan|singapore|changi|manila|philippines|perth|bali|malaysia|kuala lumpur'],
+[7,'bangkok|thailand|vietnam|hanoi|saigon|jakarta'],[5.5,'india|delhi|mumbai'],[4,'dubai|abu dhabi|emirates|uae'],[3,'istanbul|turkey|moscow|russia|kenya|nairobi|qatar|doha|riyadh|saudi'],
+[2,'cape town|johannesburg|south africa|athens|greece|helsinki|finland|israel|tel aviv|cairo|egypt|kyiv|ukraine|romania'],
+[1,'paris|france|amsterdam|schiphol|netherlands|holland|frankfurt|germany|berlin|munich|rome|italy|venice|milan|madrid|spain|barcelona|zurich|switzerland|vienna|austria|prague|czech|brussels|belgium|copenhagen|denmark|stockholm|sweden|oslo|norway|warsaw|poland|budapest|croatia|zermatt|alps|tromso|tromsø'],
+[0,'london|heathrow|gatwick|uk|england|scotland|ireland|dublin|lisbon|portugal|iceland|reykjavik|canary|tenerife|morocco'],[-3,'brazil|rio|sao paulo|buenos aires|argentina'],
+[-5,'new york|nyc|jfk|times square|miami|florida|toronto|boston|washington|atlanta|orlando|philadelphia|montreal|ohio|detroit|niagara'],[-6,'chicago|texas|dallas|houston|mexico|new orleans|minneapolis'],
+[-7,'denver|colorado|arizona|phoenix|utah|banff|calgary|yellowstone'],[-8,'los angeles|lax|san francisco|sfo|california|las vegas|seattle|vancouver|san diego|portland'],
+[-9,'alaska|anchorage'],[-10,'hawaii|honolulu|waikiki|maui'],[11,'sydney|melbourne|australia'],[13,'auckland|new zealand']].map(([o, p]) => [o, new RegExp('\\b(' + p + ')\\b', 'i')]);
+const guessOff = (t) => { for (const [o, re] of ZONES) if (re.test(t)) return o; return null; };
+const shortTitle = (t) => {
+  let x = t.replace(/\p{Extended_Pictographic}|️/gu, ' ').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').split(/\s[|•–—-]\s|\|/)[0];
+  x = x.replace(/\b(live\s*cam(era)?s?|live\s*stream(ing)?|web\s*cam|live|24\/7|4k|hd|uhd|en direct|en vivo|ao vivo|directo|diretta|canlı)\b/gi, ' ').replace(/[:!]+\s*$/, '').replace(/\s+/g, ' ').trim();
+  if (!x) x = t.trim();
+  return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
+};
+let mode = { kind: 'tout' };
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 30;
+let W = W0, H = H0, z = 1;
+const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
+const $ = (id) => document.getElementById(id);
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+const decode = (s) => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
+const ytSearchQ = (query) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) + '&sp=EgJAAQ%253D%253D';
+const ytSearch = (city) => ytSearchQ((LIVE[city] || city) + ' live cam');
+
+let ox = 0, oy = 0, q = '', drag = null, moved = false, sel = null, idleTimer = 0;
+let theme = store.get('heimdall-theme', 'bleu'); if (!THEMES[theme]) theme = 'bleu';
+let apiKey = store.get('heimdall-yt-key', '');
+let cache = store.get('heimdall-live-v3', {});
+const inflight = {};
+let apiError = '';
+const tiles = new Map();
+const wall = $('wall');
+const world = document.createElement('div'); world.id = 'world'; wall.appendChild(world);
+
+/* Une case = un direct qui tourne. Pas de case vide, pas de doublon. */
+let items = [], grid = { cols: 1, rows: 1 }, buildGen = 0, lastErr = null;
+const taken = new Set();
+const hashN = (str) => { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
+function list() { return items.filter((it) => it.state !== 'gone'); }
+function clock(off, ms) {
+  if (off === null || off === undefined) return clock(0, ms) + ' UTC';
+  const d = new Date(Date.now() + off * 3600000), p = (v) => String(v).padStart(2, '0');
+  return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()) + (ms ? ':' + p(Math.floor(d.getUTCMilliseconds() / 40)) : '');
+}
+
+/* ---- Recherche des directs (API YouTube Data v3) ---- */
+function liveFor(city) { return liveSearch((LIVE[city] || city) + ' live cam', 6); }
+const apiQ = []; let apiBusy = 0;
+function apiGet(path, params) {
+  return new Promise((res, rej) => { apiQ.push({ path, params, res, rej, n: 0 }); apiPump(); });
+}
+function apiPump() {
+  while (apiBusy < 2 && apiQ.length) {
+    const job = apiQ.shift(); apiBusy++;
+    fetch('https://www.googleapis.com/youtube/v3/' + job.path + '?' + new URLSearchParams(Object.assign({ key: apiKey }, job.params)))
+      .then((r) => r.json()).then((j) => {
+        if (j.error) {
+          const reason = ((j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || '') + ' ' + (j.error.message || '');
+          const er = new Error(/quotaExceeded|dailyLimit|per day/i.test(reason) ? 'quota' : /key|referer|blocked/i.test(reason) ? 'badkey' : 'api'); er.detail = reason.trim(); throw er;
+        }
+        return j;
+      }).catch((e) => { if (e && /^(quota|badkey|api)$/.test(e.message)) throw e; const er = new Error('api'); er.detail = 'réseau : ' + (e && e.message); throw er; })
+      .then((j) => { apiError = ''; hideBanner(); job.res(j); }, (e) => {
+        if (e.message === 'api' && job.n < 4) { job.n++; setTimeout(() => { apiQ.unshift(job); apiPump(); }, 800 * job.n * job.n); }
+        else job.rej(e);
+      })
+      .finally(() => { apiBusy--; apiPump(); });
+  }
+}
+let quotaHit = false;
+// Liste préparée par le robot (lives.json, à côté de la page) : aucune recherche ni clé nécessaire pour les visiteurs.
+let shared = null;
+const sharedP = fetch('lives.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  .then((j) => { if (j && j.sets) shared = j; });
+const sharedSet = (query) => (shared && Object.prototype.hasOwnProperty.call(shared.sets, query) ? shared.sets[query].map((v) => Object.assign({}, v)) : null);
+// Une recherche YouTube coûte cher (quota « Search Queries » par jour) : on garde les résultats 7 jours
+// et on se contente de revérifier toutes les 30 min quels directs tournent encore (1 unité pour 50 vidéos).
+function checkLive(list) {
+  const parts = []; for (let i = 0; i < list.length; i += 50) parts.push(list.slice(i, i + 50));
+  return Promise.all(parts.map((ch) => apiGet('videos', { part: 'liveStreamingDetails,status', id: ch.map((v) => v.id).join(','), maxResults: '50' })
+    .then((j) => { const m = {}; for (const it of j.items || []) m[it.id] = it; return ch.filter((v) => {
+      const it = m[v.id]; if (!it) return false;
+      const L = it.liveStreamingDetails || {};
+      if (L.actualEndTime || !L.actualStartTime || (it.status && it.status.embeddable === false)) return false;
+      v.viewers = +L.concurrentViewers || 0; return true;
+    }); }).catch(() => ch)))
+    .then((rs) => [].concat(...rs).sort((x, y) => y.viewers - x.viewers));
+}
+let poolP = null;
+function livePool() {
+  if (!poolP) {
+    const seen = new Set(), all = [];
+    if (shared) for (const k of Object.keys(shared.sets)) for (const v of shared.sets[k]) if (!seen.has(v.id)) { seen.add(v.id); all.push(Object.assign({}, v)); }
+    const fromShared = all.length;
+    for (const k of Object.keys(cache)) for (const v of cache[k].vs || []) if (!seen.has(v.id)) { seen.add(v.id); all.push(v); }
+    // Les directs du robot sont déjà vérifiés ; seuls ceux gardés dans ce navigateur sont revérifiés (et seulement avec une clé).
+    poolP = all.length > fromShared && apiKey ? checkLive(all.slice(fromShared)).then((ok) => all.slice(0, fromShared).concat(ok)) : Promise.resolve(all.slice(0, fromShared || all.length));
+  }
+  return poolP;
+}
+function saveHit(key, h) { poolP = null; cache[key] = h; store.set('heimdall-live-v3', cache); }
+function liveSearch(query, max) {
+  const sv = sharedSet(query);
+  if (sv) return sv.length ? Promise.resolve(sv) : Promise.reject(new Error('none'));
+  const key = 'q:' + query + ':' + max, now = Date.now();
+  if (!cache[key] && cache['q:' + query + ':100']) cache[key] = cache['q:' + query + ':100'];
+  const hit = cache[key];
+  if (!apiKey) return hit && hit.vs && hit.vs.length ? Promise.resolve(hit.vs) : Promise.reject(new Error('nokey'));
+  if (inflight[key]) return inflight[key];
+  const fresh = hit && (hit.vs && hit.vs.length ? now - hit.t < TTL : now - hit.t < EMPTY_TTL);
+  if (fresh && now - (hit.v || hit.t) < VERIFY) return hit.vs.length ? Promise.resolve(hit.vs) : Promise.reject(new Error('none'));
+  const search = () => {
+    if (quotaHit) return Promise.reject(new Error('quota'));
+    const vs = [], seen = new Set();
+    let pages = 0;
+    const page = (token) => {
+      pages++; const before = vs.length;
+      const ps = { part: 'snippet', type: 'video', eventType: 'live', videoEmbeddable: 'true', maxResults: String(Math.min(50, max)), q: query };
+      if (token) ps.pageToken = token;
+      return apiGet('search', ps).then((j) => {
+        for (const it of j.items || []) {
+          if (!it.id || !it.id.videoId) continue;
+          const v = { id: it.id.videoId, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), viewers: 0 };
+          const k1 = 'i:' + v.id, k2 = 't:' + norm(v.channel + '|' + v.title).replace(/[^a-z0-9|]+/g, '');
+          if (seen.has(k1) || seen.has(k2)) continue;
+          seen.add(k1); seen.add(k2); vs.push(v);
+        }
+        if (j.nextPageToken && vs.length < max && vs.length > before && pages < 2) return page(j.nextPageToken);
+      }).catch((e) => { if (e.message === 'quota') quotaHit = true; if (!vs.length) throw e; });
+    };
+    return page('').then(() => checkLive(vs)).then((ok) => { saveHit(key, { vs: ok, t: Date.now(), v: Date.now() }); return ok; });
+  };
+  const stale = () => (hit && hit.vs && hit.vs.length ? hit.vs : null);
+  let job;
+  if (fresh && hit.vs.length) {
+    // Résultats encore valables : simple revérification, nouvelle recherche seulement s'il n'en reste presque plus.
+    job = checkLive(hit.vs).then((ok) => {
+      if (ok.length >= Math.min(6, Math.ceil(hit.vs.length / 3)) || quotaHit) { saveHit(key, { vs: ok, t: hit.t, v: Date.now() }); return ok; }
+      return search().catch(() => ok);
+    });
+  } else {
+    job = search().catch((e) => { const old = stale(); if (old) return checkLive(old); throw e; });
+  }
+  inflight[key] = job.then((ok) => { if (!ok.length) throw new Error('none'); return ok; }).finally(() => { delete inflight[key]; });
+  return inflight[key];
+}
+function reasonText(e) {
+  const m = e && e.message;
+  if (m === 'nokey') return 'AJOUTEZ VOTRE CLÉ YOUTUBE';
+  if (m === 'quota') return 'QUOTA YOUTUBE ATTEINT POUR AUJOURD’HUI';
+  if (m === 'badkey') return 'CLÉ YOUTUBE REFUSÉE';
+  if (m === 'none') return 'AUCUN DIRECT EN COURS ICI';
+  if (m === 'full') return 'TOUS LES DIRECTS SONT DÉJÀ À L’ÉCRAN';
+  if (m === 'api') return 'NOUVEL ESSAI DANS UN INSTANT…';
+  return 'FLUX INDISPONIBLE';
+}
+function noteError(e) {
+  const m = e && e.message;
+  if (m === 'quota' || m === 'badkey' || m === 'api') {
+    if (apiError === m && m !== 'api') return;
+    apiError = m;
+    showBanner(m === 'quota' ? 'Quota de recherches YouTube épuisé pour aujourd’hui (il revient vers 9 h, heure de Paris). En attendant, le mur affiche les directs déjà trouvés (ils sont revérifiés, ce qui ne consomme pas ce quota) ; les nouvelles recherches reprendront demain.' : m === 'badkey' ? 'YouTube refuse la clé API. Vérifiez-la avec le bouton CLÉ YOUTUBE (et ses restrictions de domaine).' : 'L’API YouTube ne répond pas pour l’instant (' + (e.detail || 'erreur inconnue') + '). Nouvel essai automatique dans quelques secondes.');
+    if (m === 'badkey') openKey();
+  }
+}
+
+/* ---- Lecteurs : chargés un par un, montrés seulement quand l'image tourne ---- */
+let ytReady = null;
+function ytApi() {
+  if (!ytReady) ytReady = new Promise((res) => {
+    if (window.YT && window.YT.Player) return res();
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(); };
+    const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(sc);
+  });
+  return ytReady;
+}
+const queue = []; let slots = 0; const SLOTS = 5;
+function enqueue(job, first) { if (first) queue.unshift(job); else queue.push(job); pump(); }
+function pump() {
+  while (slots < SLOTS && queue.length) {
+    const job = queue.shift(); if (job.dead()) continue;
+    slots++; let done = false;
+    const free = () => { if (done) return; done = true; slots--; setTimeout(pump, 60); };
+    setTimeout(free, 9000); job.run(free);
+  }
+}
+const deadOnes = new Set();
+const inUse = new Map();
+/* Un voile couvre le lecteur tant que l'image ne tourne pas : on ne voit jamais l'interface de YouTube.
+   Aucun appel play/pause sur un direct en cours (YouTube afficherait son icône) : s'il coupe, on recharge sous le voile. */
+function mountPlayer(box, vs, opts) {
+  let i = 0, player = null, wrap = null, timer = 0, stallT = 0, revealT = 0, kickT = 0, shown = false, killed = false, freeSlot = null;
+  const tries = {}, owner = opts.owner || null;
+  const seen = new Set(), list = vs.filter((v) => !deadOnes.has(v.id) && !seen.has(v.id) && seen.add(v.id));
+  let cur = null, skipped = false;
+  const release = () => { if (owner && cur && inUse.get(cur.id) === owner) inUse.delete(cur.id); cur = null; };
+  const veil = document.createElement('div'); veil.className = 'veil';
+  const vt = document.createElement('span'); vt.textContent = 'CONNEXION AU DIRECT…'; veil.appendChild(vt);
+  box.insertBefore(veil, box.firstChild);
+  // Le voile revient d'un coup (sans fondu) pour qu'aucune icône YouTube ne se voie.
+  const cover = (txt) => { vt.textContent = txt; veil.style.transition = 'none'; veil.classList.remove('off'); void veil.offsetWidth; veil.style.transition = ''; };
+  const slotDone = () => { if (freeSlot) { const f = freeSlot; freeSlot = null; f(); } };
+  const clear = () => {
+    clearTimeout(timer); clearTimeout(stallT); clearTimeout(revealT); clearTimeout(kickT); slotDone();
+    if (player) { try { player.destroy(); } catch (_) {} }
+    if (wrap) wrap.remove(); player = null; wrap = null; shown = false;
+  };
+  const next = () => {
+    clear(); release(); if (killed || !box.isConnected) return;
+    while (i < list.length) {
+      const v = list[i++];
+      if (deadOnes.has(v.id)) continue;
+      if (owner && inUse.has(v.id)) { skipped = true; continue; }
+      cur = v; if (owner) inUse.set(v.id, owner); if (opts.onPick) opts.onPick(v);
+      load(v); return;
+    }
+    veil.remove(); opts.onFail(skipped ? 'full' : 'none');
+  };
+  const lost = (v, same) => {
+    if (killed) return;
+    cover('RECONNEXION…'); if (opts.onLost) opts.onLost();
+    tries[v.id] = (tries[v.id] || 0) + 1;
+    if (same && tries[v.id] <= 2) { clear(); load(v); } else { deadOnes.add(v.id); next(); }
+  };
+  const load = (v) => {
+    wrap = document.createElement('div'); wrap.className = 'yt';
+    const tgt = document.createElement('div'); wrap.appendChild(tgt); box.insertBefore(wrap, veil);
+    const mine = wrap;
+    enqueue({ dead: () => killed || wrap !== mine || !mine.isConnected, run: (free) => { freeSlot = free; ytApi().then(() => {
+      if (killed || wrap !== mine || !mine.isConnected) { slotDone(); return; }
+      let paused = false;
+      const kick = (p) => { try { p.mute(); p.playVideo(); } catch (_) {} };
+      player = new YT.Player(tgt, {
+        host: 'https://www.youtube-nocookie.com', videoId: v.id,
+        playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, iv_load_policy: 3, disablekb: 1, modestbranding: 1, fs: 0, cc_load_policy: 0, origin: location.origin },
+        events: {
+          onReady: (e) => {
+            kick(e.target);
+            // Si l'autoplay n'a pas démarré, on relance sous le voile.
+            kickT = setTimeout(() => { if (!shown && player === e.target && e.target.getPlayerState() !== 1) kick(e.target); }, 2500);
+          },
+          onStateChange: (e) => {
+            if (e.data === 1) {
+              clearTimeout(timer); clearTimeout(stallT); clearTimeout(kickT); slotDone();
+              if (paused) { paused = false; revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 900); return; }
+              if (!shown) {
+                shown = true;
+                revealT = setTimeout(() => { if (!killed && wrap === mine) { veil.classList.add('off'); if (opts.onPlay) opts.onPlay(v, player); } }, 1200);
+              }
+            } else if (e.data === 3 && shown) {
+              clearTimeout(stallT); stallT = setTimeout(() => lost(v, true), 15000);
+            } else if (e.data === 2 || e.data === 5) {
+              // Mis en pause par le navigateur : on cache et on relance sur place, sinon on recharge.
+              clearTimeout(revealT); paused = shown; if (shown) cover('RECONNEXION…');
+              kick(e.target);
+              clearTimeout(stallT); stallT = setTimeout(() => { if (e.target.getPlayerState() !== 1) lost(v, true); }, 6000);
+            } else if (e.data === 0) {
+              lost(v, false);
+            }
+          },
+          onError: () => { deadOnes.add(v.id); next(); }
+        }
+      });
+      try { player.getIframe().tabIndex = -1; } catch (_) {}
+      timer = setTimeout(() => { if (!shown) next(); }, 15000);
+    }); } }, opts.first);
+  };
+  next();
+  return () => { killed = true; clear(); release(); veil.remove(); };
+}
+
+/* ---- Mur ---- */
+const headerH = () => document.querySelector('header').getBoundingClientRect().height;
+function addVid(v, cat, query) {
+  if (taken.has(v.id) || deadOnes.has(v.id)) return null;
+  taken.add(v.id);
+  const it = { key: 'v:' + v.id, d: { yt: true, vid: v, city: shortTitle(v.title), country: v.channel, cat, off: guessOff(v.title + ' ' + v.channel), query: query || v.title }, alts: [], state: 'ok' };
+  items.push(it); return it;
+}
+function resolveCity(it, gen) {
+  return liveFor(it.d.city).then((vs) => {
+    if (gen !== buildGen || it.state !== 'wait') return;
+    const free = vs.filter((v) => !taken.has(v.id) && !deadOnes.has(v.id));
+    if (!free.length) return gone(it);
+    it.d.vid = free[0]; taken.add(free[0].id); it.alts = free.slice(1); it.state = 'ok';
+    if (it.t && it.t.wait) { it.t.wait.remove(); it.t.wait = null; }
+    render();
+  }).catch((e) => {
+    if (gen !== buildGen) return;
+    noteError(e); lastErr = e;
+    if (e.message === 'api') { setTimeout(() => { if (gen === buildGen && it.state === 'wait') resolveCity(it, gen); }, 12000); return; }
+    gone(it);
+  });
+}
+function build() {
+  for (const it of items) if (it.t) dropTile(it.t);
+  items = []; taken.clear(); lastErr = null;
+  const gen = ++buildGen;
+  if (mode.kind === 'yt') {
+    for (const v of mode.vs || []) addVid(v, mode.label, mode.query);
+  } else {
+    const n = norm(q.trim()), all = !n || n === 'tout';
+    const cams = all ? CAMS : CAMS.filter((k) => norm(k[0] + ' ' + k[1] + ' ' + k[2] + ' ' + (TAGS[k[2]] || '')).includes(n));
+    const jobs = cams.map((k) => { const it = { key: 'c:' + k[0], d: { city: k[0], country: k[1], cat: k[2], off: k[3] }, alts: [], state: 'wait' }; items.push(it); return resolveCity(it, gen); });
+    // Puis tous les autres directs déjà trouvés (filtres, recherches) qui ne sont pas encore au mur.
+    Promise.allSettled(jobs).then(() => livePool()).then((pool) => {
+      if (gen !== buildGen) return;
+      let added = 0;
+      for (const v of pool) if (all || norm(v.title + ' ' + v.channel).includes(n)) if (addVid(v, 'DIRECT')) added++;
+      if (added) layout();
+    });
+  }
+  layout(); centerView();
+}
+function makeTile(it) {
+  const BGS = THEMES[theme].bgs, h = hashN(it.key);
+  it.d.bg = BGS[h % BGS.length]; it.d.num = String(h % 9000 + 1000);
+  const el = document.createElement('div'); el.className = 'tile'; el.style.background = it.d.bg; el.dataset.key = it.key;
+  const scan = document.createElement('div'); scan.className = 'scan';
+  const lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.textContent = it.d.city;
+  const dot = document.createElement('span'); dot.className = 'dot'; dot.setAttribute('aria-hidden', 'true');
+  const time = document.createElement('div'); time.className = 'time'; time.textContent = clock(it.d.off, true);
+  el.append(scan, lbl, dot, time);
+  let wait = null;
+  if (it.state === 'wait') { wait = document.createElement('div'); wait.className = 'veil'; const sp = document.createElement('span'); sp.textContent = 'RECHERCHE DU DIRECT…'; wait.appendChild(sp); el.insertBefore(wait, scan); }
+  return { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, live: false, kill: null, snap: null, cur: null };
+}
+function layout() {
+  const vis = list(), n = vis.length, hh = headerH();
+  const cols = n ? Math.max(1, Math.min(n, Math.round(Math.sqrt(n * (innerWidth / Math.max(200, innerHeight - hh)) * H0 / W0)) || 1)) : 1;
+  const rows = Math.max(1, Math.ceil(n / cols));
+  grid = { cols, rows };
+  // Les premières cases (villes, directs les plus regardés) au centre, les suivantes en spirale autour.
+  const pos = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const dx = (c - (cols - 1) / 2) * W0, dy = (r - (rows - 1) / 2) * H0;
+    pos.push({ c, r, d: Math.hypot(dx, dy * 1.15), a: Math.atan2(dy, dx) });
+  }
+  pos.sort((p1, p2) => p1.d - p2.d || p1.a - p2.a);
+  vis.forEach((it, k) => {
+    const x = Math.round((pos[k].c - cols / 2) * W0), y = Math.round((pos[k].r - rows / 2) * H0);
+    const fresh = !it.t;
+    if (fresh) it.t = makeTile(it);
+    it.t.x = x; it.t.y = y; it.t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    if (fresh) world.appendChild(it.t.el);
+  });
+  updateCount(); render();
+}
+function stopLive(t) { if (t.kill) t.kill(); t.kill = null; t.live = false; }
+function unsnap(t) { if (t.snap) { t.snap.img.remove(); t.snap = null; } }
+function dropTile(t) { stopLive(t); unsnap(t); t.el.remove(); }
+function gone(it) {
+  if (it.state === 'gone') return;
+  it.state = 'gone';
+  if (it.t) { const t = it.t; it.t = null; stopLive(t); t.el.classList.add('out'); setTimeout(() => { unsnap(t); t.el.remove(); }, 400); }
+  layout();
+}
+function clampView() {
+  const hh = headerH(), m = 140;
+  const gx0 = ox - grid.cols * W0 / 2 * z, gx1 = ox + grid.cols * W0 / 2 * z;
+  const gy0 = oy - grid.rows * H0 / 2 * z, gy1 = oy + grid.rows * H0 / 2 * z;
+  if (gx1 - gx0 <= innerWidth - 2 * m) { if (gx0 < m) ox += m - gx0; if (gx1 > innerWidth - m) ox -= gx1 - (innerWidth - m); }
+  else { if (gx0 > m) ox -= gx0 - m; if (gx1 < innerWidth - m) ox += innerWidth - m - gx1; }
+  if (gy1 - gy0 <= innerHeight - hh - 2 * m) { if (gy0 < hh + m) oy += hh + m - gy0; if (gy1 > innerHeight - m) oy -= gy1 - (innerHeight - m); }
+  else { if (gy0 > hh + m) oy -= gy0 - hh - m; if (gy1 < innerHeight - m) oy += innerHeight - m - gy1; }
+}
+function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerHeight + headerH()) / 2); render(); }
+function place() { world.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + z + ')'; }
+function render() {
+  W = W0 * z; H = H0 * z; if (!zAnim) clampView(); place();
+  clearTimeout(idleTimer); idleTimer = setTimeout(stream, drag || zAnim ? 400 : 140);
+}
+function inViewT(t) {
+  const sx = ox + t.x * z, sy = oy + t.y * z;
+  return sx + W > 0 && sx < innerWidth && sy + H > 0 && sy < innerHeight;
+}
+function dist(t) { return Math.hypot(ox + (t.x + W0 / 2) * z - innerWidth / 2, oy + (t.y + H0 / 2) * z - (innerHeight + headerH()) / 2); }
+const cands = (t) => [t.cur || t.d.vid].concat(t.it.alts.filter((v) => !taken.has(v.id)));
+function goLive(t) {
+  unsnap(t); t.live = true;
+  t.kill = mountPlayer(t.el, cands(t), {
+    owner: t,
+    onPick: (v) => { t.cur = v; taken.add(v.id); },
+    onFail: () => { t.live = false; t.kill = null; gone(t.it); }
+  });
+}
+const snapUrl = (id) => 'https://i.ytimg.com/vi/' + id + '/mqdefault_live.jpg?t=' + Math.floor(Date.now() / 60000);
+function snapTile(t) {
+  const v = t.cur || t.d.vid; if (!v) return;
+  const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
+  img.onerror = () => { if (!img.dataset.alt) { img.dataset.alt = 1; img.src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg'; } };
+  img.src = snapUrl(v.id); t.el.insertBefore(img, t.scan); t.snap = { v, img };
+}
+function stream() {
+  const ts = list().map((it) => it.t).filter(Boolean);
+  const vis = ts.filter((t) => t.it.state === 'ok' && inViewT(t)).sort((a, b) => dist(a) - dist(b));
+  const want = new Set(vis.slice(0, BUDGET));
+  // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
+  for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t)) snapTile(t); }
+  for (const t of vis) {
+    if (want.has(t)) { if (!t.live) goLive(t); }
+    else if (!t.snap) snapTile(t);
+  }
+}
+setInterval(() => { for (const it of list()) if (it.t && it.t.snap) it.t.snap.img.src = snapUrl(it.t.snap.v.id); }, 60000);
+function recolor() {
+  const BGS = THEMES[theme].bgs;
+  for (const it of list()) if (it.t) { it.d.bg = BGS[hashN(it.key) % BGS.length]; it.t.el.style.background = it.d.bg; }
+}
+
+/* ---- Interface ---- */
+function applyTheme() {
+  const T = THEMES[theme], s = document.documentElement.style;
+  s.setProperty('--main', T.main); s.setProperty('--light', T.light); s.setProperty('--ink', T.ink); s.setProperty('--tc', T.tc);
+  $('tBleu').setAttribute('aria-pressed', theme === 'bleu'); $('tVert').setAttribute('aria-pressed', theme === 'vert');
+  store.set('heimdall-theme', theme);
+}
+function chips() {
+  const n = norm(q.trim()), box = $('chips'), sx = box.scrollLeft; box.textContent = '';
+  const mk = (label, pressed, fn) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = label.toUpperCase();
+    b.setAttribute('aria-pressed', pressed); b.addEventListener('click', fn); box.appendChild(b);
+  };
+  mk('Tout', mode.kind === 'tout' && !n, () => setQ(''));
+  for (const [label, query] of FILTERS) mk(label, mode.kind === 'yt' && mode.label === label, () => searchYT(label, query));
+  box.scrollLeft = sx;
+  updateCount();
+}
+function updateCount() {
+  const n = norm(q.trim()), found = list().length, e = $('empty');
+  if (mode.kind === 'yt') {
+    $('count').textContent = mode.loading ? 'RECHERCHE…' : found + (found > 1 ? ' DIRECTS' : ' DIRECT') + ' · «' + NN + mode.label.toUpperCase() + NN + '»';
+    e.textContent = mode.loading ? 'RECHERCHE DES DIRECTS «' + NN + mode.label.toUpperCase() + NN + '» SUR YOUTUBE…' : mode.err ? reasonText(mode.err) : 'AUCUN DIRECT EN COURS POUR «' + NN + mode.label.toUpperCase() + NN + '»';
+  } else {
+    $('count').textContent = found + (found > 1 ? ' DIRECTS' : ' DIRECT') + (n ? ' · «' + NN + q.toUpperCase() + NN + '»' : ' · TOUT');
+    e.textContent = lastErr && /^(nokey|badkey|quota)$/.test(lastErr.message) && !n ? reasonText(lastErr) : 'AUCUN DIRECT POUR «' + NN + q + NN + '» · ENTRÉE POUR CHERCHER SUR YOUTUBE';
+  }
+  e.style.display = found ? 'none' : 'flex';
+}
+function setQ(v) { mode = { kind: 'tout' }; q = v; $('q').value = v; ox = 0; oy = 0; closeSel(); chips(); build(); }
+function searchYT(label, query) {
+  const m = { kind: 'yt', label, query, vs: [], loading: true, err: null };
+  mode = m; q = ''; $('q').value = ''; ox = 0; oy = 0; closeSel(); chips(); build();
+  liveSearch(query, 50).then((vs) => { if (mode !== m) return; m.vs = vs; m.loading = false; chips(); build(); })
+    .catch((e) => {
+      if (mode !== m) return; noteError(e);
+      const fail = () => { m.loading = false; m.err = e; chips(); build(); };
+      if (!/^(quota|nokey)$/.test(e.message)) return fail();
+      const STOP = ['live', 'cam', 'cams', 'camera', 'webcam', 'stream', 'the', 'and', 'from'];
+      const words = norm(query + ' ' + label).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.includes(w));
+      livePool().then((pool) => {
+        if (mode !== m) return;
+        const hits = pool.filter((v) => { const t = norm(v.title + ' ' + v.channel); return words.some((w) => t.includes(w)); });
+        if (!hits.length) return fail();
+        m.vs = hits; m.loading = false; chips(); build();
+      });
+    });
+}
+function showBanner(text) { const b = $('banner'); b.textContent = text; b.style.display = 'block'; }
+function hideBanner() { if (location.protocol !== 'file:' && !quotaHit) $('banner').style.display = 'none'; }
+
+let selKill = null, selPlayer = null, soundOn = false;
+function openSel(tl) {
+  closeSel();
+  const d = Object.assign({}, tl.d); sel = d;
+  $('selNum').textContent = 'CAMÉRA N°' + NB + d.num;
+  $('selCity').textContent = d.city; $('selCity').style.fontSize = d.city.length > 14 ? 'clamp(28px,4.2vw,60px)' : ''; $('selMeta').textContent = d.country + ' · ' + d.cat; $('selRef').textContent = d.num;
+  $('selSrc').textContent = ''; const box = $('sel'); box.style.background = d.bg;
+  const msg = $('selMsg'); msg.style.display = 'none'; msg.textContent = '';
+  soundOn = false; box.classList.add('on'); tick();
+  Promise.resolve(cands(tl)).then((vs) => {
+    if (sel !== d) return;
+    selKill = mountPlayer(box, vs, {
+      first: true,
+      onLost: () => { selPlayer = null; $('sound').classList.remove('show'); },
+      onPlay: (v, player) => {
+        if (sel !== d) return;
+        selPlayer = player; $('sound').classList.add('show'); setSound(soundOn);
+        const a = document.createElement('a'); a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id); a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = v.channel + ' — ' + v.title; $('selSrc').textContent = ''; $('selSrc').append('Source' + NN + ': ', a);
+      },
+      onFail: () => { if (sel !== d) return; msg.textContent = ''; failInto(msg, d, new Error('none')); }
+    });
+  }).catch((e) => {
+    if (sel !== d) return; noteError(e); msg.textContent = ''; failInto(msg, d, e);
+  });
+  $('close').focus();
+}
+function failInto(msg, d, e) {
+  const s = document.createElement('span'); s.textContent = reasonText(e);
+  const a = document.createElement('a'); a.href = d.yt ? ytSearchQ(d.query) : ytSearch(d.city); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'voir les directs sur YouTube ↗';
+  msg.append(s, a); msg.style.display = 'flex';
+}
+function setSound(on) {
+  soundOn = on;
+  if (selPlayer) { try { if (on) { selPlayer.unMute(); selPlayer.setVolume(100); selPlayer.playVideo(); } else selPlayer.mute(); } catch (_) {} }
+  $('sound').lastChild.textContent = on ? 'COUPER LE SON' : 'ACTIVER LE SON';
+}
+function closeSel() {
+  sel = null; selPlayer = null; if (selKill) { selKill(); selKill = null; }
+  $('sound').classList.remove('show'); $('sel').classList.remove('on');
+}
+function tick() {
+  if (z >= 0.4) for (const it of items) if (it.t && inViewT(it.t)) it.t.time.textContent = clock(it.d.off, true);
+  if (sel) $('selTime').textContent = clock(sel.off, true);
+}
+function openKey() { const d = $('keyDlg'); $('keyIn').value = apiKey; if (!d.open) d.showModal(); }
+
+wall.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  moved = false; drag = { x: e.clientX, y: e.clientY, ox, oy };
+  try { wall.setPointerCapture(e.pointerId); } catch (_) {}
+});
+wall.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!moved && Math.abs(dx) + Math.abs(dy) > 4) { moved = true; wall.classList.add('drag'); }
+  if (moved) { ox = drag.ox + dx; oy = drag.oy + dy; render(); }
+});
+const endDrag = (e) => {
+  if (!drag) return;
+  const wasMoved = moved; drag = null; wall.classList.remove('drag'); render();
+  if (!wasMoved && e.type === 'pointerup') {
+    const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains('tile'));
+    const it = el && items.find((x) => x.key === el.dataset.key && x.t && x.state === 'ok');
+    if (it) openSel(it.t);
+  }
+};
+wall.addEventListener('pointerup', endDrag);
+wall.addEventListener('pointercancel', endDrag);
+let rsT = 0; addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(layout, 150); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel) closeSel(); });
+$('close').addEventListener('click', closeSel);
+$('sound').addEventListener('click', () => setSound(!soundOn));
+$('tBleu').addEventListener('click', () => { theme = 'bleu'; applyTheme(); recolor(); });
+$('tVert').addEventListener('click', () => { theme = 'vert'; applyTheme(); recolor(); });
+$('random').addEventListener('click', () => {
+  const ok = list().filter((it) => it.t && it.state === 'ok'); if (!ok.length) return;
+  const t = ok[Math.floor(Math.random() * ok.length)].t;
+  ox = Math.round(innerWidth / 2 - (t.x + W0 / 2) * z); oy = Math.round((innerHeight + headerH()) / 2 - (t.y + H0 / 2) * z); render(); openSel(t);
+});
+$('center').addEventListener('click', centerView);
+$('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
+$('keyBtn').addEventListener('click', openKey);
+$('keyDlg').addEventListener('close', () => {
+  if ($('keyDlg').returnValue !== 'ok') return;
+  apiKey = $('keyIn').value.trim(); store.set('heimdall-yt-key', apiKey);
+  for (const k of Object.keys(cache)) if (!cache[k].vs || !cache[k].vs.length) delete cache[k];
+  store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; build();
+});
+$('q').addEventListener('input', (e) => setQ(e.target.value));
+$('q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const v = e.target.value.trim(); if (!v) return;
+  if (list().length && mode.kind === 'tout' && norm(v) !== 'tout') return;
+  const f = FILTERS.find(([l]) => norm(l) === norm(v));
+  if (f) searchYT(f[0], f[1]); else { searchYT(v, v + ' live cam'); $('q').value = v; }
+});
+$('chips').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $('chips').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+
+/* ---- Zoom (continu, animé, centré sur la souris) ---- */
+let zt = Math.min(ZMAX, Math.max(ZMIN, +store.get('heimdall-zoom', 1) || 1)), zAnim = 0, zax = 0, zay = 0, zSettle = 0, qCur = 0;
+z = zt;
+function zoomVars() {
+  world.style.setProperty('--z', z); world.style.setProperty('--iz', 1 / z);
+  wall.classList.toggle('small', z < 0.55); wall.classList.toggle('tiny', z < 0.38);
+  $('zVal').textContent = Math.round(z * 100) + NN + '%';
+  $('zOut').disabled = zt <= ZMIN + 1e-6; $('zIn').disabled = zt >= ZMAX - 1e-6;
+}
+function settleZoom() {
+  // Taille réelle des lecteurs : YouTube choisit la qualité selon la taille affichée.
+  const q = Math.min(3, Math.max(0.5, Math.round(z * 2) / 2));
+  if (q !== qCur) { qCur = q; world.style.setProperty('--q', q); world.style.setProperty('--iq', 1 / q); }
+  store.set('heimdall-zoom', +z.toFixed(3));
+}
+function zoomStep() {
+  const lz = Math.log(z), lt = Math.log(zt), nz = Math.abs(lt - lz) < 0.002 ? zt : Math.exp(lz + (lt - lz) * 0.22);
+  const u = (zax - ox) / (W0 * z), v = (zay - oy) / (H0 * z);
+  z = nz; ox = zax - u * W0 * z; oy = zay - v * H0 * z;
+  zoomVars(); render();
+  if (z !== zt) zAnim = requestAnimationFrame(zoomStep);
+  else { zAnim = 0; ox = Math.round(ox); oy = Math.round(oy); place(); clearTimeout(zSettle); zSettle = setTimeout(settleZoom, 150); }
+}
+function zoomTo(target, ax, ay) {
+  zt = Math.min(ZMAX, Math.max(ZMIN, target));
+  zax = ax === undefined ? innerWidth / 2 : ax; zay = ay === undefined ? innerHeight / 2 : ay;
+  if (!zAnim) zAnim = requestAnimationFrame(zoomStep);
+}
+wall.addEventListener('wheel', (e) => {
+  e.preventDefault(); if (drag) return;
+  const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+  const d = Math.max(-300, Math.min(300, e.deltaY * k));
+  zoomTo(zt * Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY);
+}, { passive: false });
+$('zIn').addEventListener('click', () => zoomTo(zt * 1.5));
+$('zOut').addEventListener('click', () => zoomTo(zt / 1.5));
+$('zVal').addEventListener('click', () => zoomTo(1));
+addEventListener('keydown', (e) => {
+  if (sel || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || $('keyDlg').open) return;
+  if (e.key === '+' || e.key === '=') zoomTo(zt * 1.5);
+  else if (e.key === '-' || e.key === '_') zoomTo(zt / 1.5);
+  else if (e.key === '0') zoomTo(1);
+});
+zoomVars(); settleZoom();
+
+applyTheme(); chips(); sharedP.then(() => { build(); if (!apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
+if (location.protocol === 'file:') showBanner('YouTube refuse de lire ses vidéos dans un fichier ouvert directement depuis l’ordinateur. Mettez cette page en ligne (Netlify Drop, GitHub Pages, votre site) ou servez-la en local avec « python3 -m http.server », puis ouvrez http://localhost:8000.');
+}
+</script>
+</body>
+</html>
