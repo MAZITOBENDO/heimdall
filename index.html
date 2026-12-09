@@ -29,6 +29,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(-
 button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
 #wall.drag{cursor:grabbing}
+#wall:has(#world.lens){background:var(--ink)}
+#world.lens .tile{transition:width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 .tile.out{opacity:0}
@@ -979,6 +981,27 @@ function clampView() {
   if (gy1 - gy0 >= innerHeight - hh - 0.5) { if (gy0 > hh) oy -= gy0 - hh; else if (gy1 < innerHeight) oy += innerHeight - gy1; } else oy = (innerHeight + hh) / 2;
 }
 function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerHeight + headerH()) / 2); render(); }
+// Effet fisheye inversé pendant les déplacements (glisser, molette) : les cases du bord gonflent et s'écartent,
+// le centre reste net ; l'effet suit la vitesse et retombe en douceur à l'arrêt.
+let lensS = 0, lensV = 0, lensQ = 0, lensT = 0;
+const lensOff = matchMedia('(prefers-reduced-motion: reduce)');
+function lensKick(a) { if (lensOff.matches || sel) return; lensV = Math.min(1, lensV + a); if (!lensQ) lensQ = requestAnimationFrame(lensStep); }
+function lensStep(now) {
+  lensQ = 0;
+  const dt = Math.min(100, lensT ? now - lensT : 16); lensT = now;
+  lensS += (lensV - lensS) * (1 - Math.exp(-dt / 70)); lensV *= Math.exp(-dt / 110);
+  const on = lensS > 0.003 || lensV > 0.003; world.classList.toggle('lens', on);
+  const cx = innerWidth / 2, hh = headerH(), cy = (innerHeight + hh) / 2, rx = innerWidth / 2, ry = (innerHeight - hh) / 2;
+  for (const it of items) {
+    const t = it.t; if (!t) continue;
+    if (!on) { t.el.style.transform = 'translate(' + t.x + 'px,' + t.y + 'px)'; continue; }
+    const sx = ox + (t.x + t.w / 2) * z - cx, sy = oy + (t.y + H0 / 2) * z - cy;
+    const nx = sx / rx, ny = sy / ry, r2 = Math.min(2, nx * nx + ny * ny) / 2, k = lensS * r2;
+    const dx = 0.14 * k * sx / z, dy = 0.14 * k * sy / z, f = 1 + 0.46 * k;
+    t.el.style.transform = 'translate(' + (t.x + dx) + 'px,' + (t.y + dy) + 'px) scale(' + f.toFixed(4) + ')';
+  }
+  if (on) lensQ = requestAnimationFrame(lensStep); else { lensS = lensV = 0; lensT = 0; }
+}
 function place() { world.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + z + ')'; }
 function render() {
   lastMove = performance.now();
@@ -1276,7 +1299,7 @@ wall.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!moved && Math.abs(dx) + Math.abs(dy) > 4) { moved = true; wall.classList.add('drag'); }
-  if (moved) { ox = drag.ox + dx; oy = drag.oy + dy; render(); }
+  if (moved) { const px = ox, py = oy; ox = drag.ox + dx; oy = drag.oy + dy; render(); lensKick(Math.min(0.5, Math.hypot(ox - px, oy - py) / 60)); }
 });
 const endDrag = (e) => {
   if (!drag) return;
@@ -1371,7 +1394,7 @@ wall.addEventListener('wheel', (e) => {
   e.preventDefault(); if (drag) return;
   const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
   const d = Math.max(-300, Math.min(300, e.deltaY * k));
-  zoomTo(zt * Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY);
+  zoomTo(zt * Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY); lensKick(Math.min(0.45, Math.abs(d) / 300));
 }, { passive: false });
 $('zIn').addEventListener('click', () => zoomTo(zt * 1.5));
 $('zOut').addEventListener('click', () => zoomTo(zt / 1.5));
