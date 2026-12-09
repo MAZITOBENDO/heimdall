@@ -37,7 +37,7 @@ button,input{font-family:inherit}
 .tile .veil span{transform:scale(var(--iz,1))}
 .veil.off{opacity:0}
 .veil.pic{background-size:cover;background-position:center}
-.veil.pic span{display:none}
+.veil.pic span,.veil.quiet span{display:none}
 #sel .veil{font-size:13px}
 #sel .veil.pic span{display:inline-block;padding:8px 12px;background:rgba(0,0,0,.45)}
 .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -264,7 +264,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 12, CAM_BUDGET = 36;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 24, CAM_BUDGET = 24;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -440,7 +440,7 @@ function ytApi() {
   });
   return ytReady;
 }
-const queue = []; let slots = 0; const SLOTS = 3;
+const queue = []; let slots = 0; const SLOTS = 4;
 function enqueue(job, first) { if (first) queue.unshift(job); else queue.push(job); pump(); }
 function pump() {
   while (slots < SLOTS && queue.length) {
@@ -540,11 +540,27 @@ function mountPlayer(box, vs, opts) {
 /* ---- Caméras publiques (hors YouTube) : image rafraîchie en continu, ou flux vidéo HLS en grand ---- */
 let hlsP = null;
 const hlsLib = () => hlsP || (hlsP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js'; sc.onload = () => (window.Hls ? res(window.Hls) : rej(new Error('hls'))); sc.onerror = rej; document.head.appendChild(sc); }));
+// Images de caméras : 4 téléchargements au plus par serveur, les plus proches du centre d'abord,
+// sinon un serveur lent (New York…) se noie et aucune image n'arrive.
+const hostQ = {};
+function camLoad(img, url, alive) {
+  let h = ''; try { h = new URL(url).host; } catch (_) {}
+  const q = (hostQ[h] ||= { n: 0, w: [] });
+  const go = () => {
+    if (!alive()) { const nx = q.w.shift(); if (nx) nx(); return; }
+    q.n++; let fin = false;
+    const end = () => { if (fin) return; fin = true; q.n--; const nx = q.w.shift(); if (nx) nx(); };
+    img.addEventListener('load', end, { once: true }); img.addEventListener('error', end, { once: true }); setTimeout(end, 15000);
+    img.src = url;
+  };
+  if (q.n < 4) go(); else q.w.push(go);
+}
 function mountCam(box, cam, opts) {
   let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null;
   const veil = document.createElement('div'); veil.className = 'veil';
   const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA CAMÉRA…'; veil.appendChild(vt);
   if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster; }
+  else if (opts.quiet) veil.classList.add('quiet');
   box.insertBefore(veil, box.firstChild);
   const wrap = document.createElement('div'); wrap.className = 'yt cam'; box.insertBefore(wrap, veil);
   const reveal = () => { if (shown || killed) return; shown = true; veil.classList.add('off'); if (opts.onPlay) opts.onPlay(); };
@@ -556,9 +572,9 @@ function mountCam(box, cam, opts) {
     const next = () => {
       if (killed) return;
       const back = front === a ? b : a;
-      back.onload = () => { if (killed) return; back.style.opacity = 1; front.style.opacity = 0; front = back; fails = 0; reveal(); timer = setTimeout(next, cam.every || 5000); };
+      back.onload = () => { if (killed) return; back.style.opacity = 1; front.style.opacity = 0; front = back; fails = 0; reveal(); timer = setTimeout(next, opts.video ? cam.every || 5000 : Math.max(8000, cam.every || 5000)); };
       back.onerror = () => { if (killed) return; fails++; if (!shown && fails >= 2) { kill(); opts.onFail(); } else timer = setTimeout(next, 8000); };
-      back.src = camImg(cam);
+      camLoad(back, camImg(cam), () => !killed);
     };
     next();
   };
@@ -752,7 +768,7 @@ const ytPoster = (v) => 'url("' + snapUrl(v.id) + '"), url("https://i.ytimg.com/
 function goLive(t) {
   const prev = t.snap && t.snap.img.complete && t.snap.img.naturalWidth ? 'url("' + t.snap.img.src + '")' : '';
   unsnap(t); t.live = true;
-  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { poster: prev || 'url("' + camImg(t.d.cam) + '")', onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { poster: prev, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
@@ -768,7 +784,7 @@ function snapTile(t) {
   if (t.d.cam) {
     const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
     img.onerror = () => gone(t.it);
-    img.src = camImg(t.d.cam); t.el.insertBefore(img, t.scan); t.snap = { v: t.d.cam, img }; return;
+    t.el.insertBefore(img, t.scan); t.snap = { v: t.d.cam, img }; camLoad(img, camImg(t.d.cam), () => !!(t.snap && t.snap.img === img && img.isConnected)); return;
   }
   const v = t.cur || t.d.vid; if (!v) return;
   const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
@@ -790,7 +806,7 @@ function stream() {
     else if (!t.snap) snapTile(t);
   }
 }
-setInterval(() => { for (const it of list()) if (it.t && it.t.snap) it.t.snap.img.src = it.d.cam ? camImg(it.d.cam) : snapUrl(it.t.snap.v.id); }, 60000);
+setInterval(() => { for (const it of list()) if (it.t && it.t.snap) { const t = it.t, img = t.snap.img; if (it.d.cam) camLoad(img, camImg(it.d.cam), () => !!(t.snap && t.snap.img === img && img.isConnected)); else img.src = snapUrl(t.snap.v.id); } }, 60000);
 function recolor() {
   const BGS = THEMES[theme].bgs;
   for (const it of list()) if (it.t) { it.d.bg = BGS[hashN(it.key) % BGS.length]; it.t.el.style.backgroundColor = it.d.bg; }
