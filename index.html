@@ -479,6 +479,26 @@ function markDead(id, ttl = 3 * 3600e3) {
   for (const k in m) if (m[k] < now) delete m[k];
   store.set(DEAD_KEY, m);
 }
+// Erreurs YouTube : 100 / 2 = vidéo supprimée, privée ou invalide → écartée 3 h.
+// 101 / 150 / 153 = lecture intégrée refusée : souvent propre au visiteur (âge, pays, contrôle anti-robot, VPN)
+// → écartée 30 min seulement. Si YouTube refuse ainsi tous les directs avant qu'un seul ait démarré, le blocage
+// vient de ce navigateur ou de cette connexion : on ne retient rien d'une visite à l'autre et on le dit.
+let everPlayed = false, embedBlocked = false;
+const refused = [];
+function ytFailed(v, code) {
+  if (code !== 101 && code !== 150 && code !== 153) { markDead(v.id); return; }
+  if (embedBlocked) { deadOnes.add(v.id); return; }
+  refused.push(v.id); markDead(v.id, 30 * 60e3);
+  if (!everPlayed && refused.length >= 4) {
+    embedBlocked = true;
+    const m = store.get(DEAD_KEY, {}) || {};
+    for (const id of refused) delete m[id];
+    store.set(DEAD_KEY, m);
+    showBanner('YouTube refuse de lire ses vidéos intégrées dans ce navigateur (erreur ' + code + '), quel que soit le direct. '
+      + 'Cela vient en général de la connexion ou du navigateur (VPN, bloqueur de publicités, navigation privée stricte, contrôle anti-robot). '
+      + 'Essayez sans VPN ni bloqueur, ou dans un autre navigateur, puis rechargez la page.');
+  }
+}
 const inUse = new Map();
 /* Un voile couvre le lecteur tant que l'image ne tourne pas : on ne voit jamais l'interface de YouTube.
    Aucun appel play/pause sur un direct en cours (YouTube afficherait son icône) : s'il coupe, on recharge sous le voile. */
@@ -562,7 +582,7 @@ function mountPlayer(box, vs, opts) {
           },
           onStateChange: (e) => {
             me.state = e.data;
-            if (e.data === 1 && !me.tPlay) { me.tPlay = Date.now(); me.shown = true; me.lastMove = Date.now(); }
+            if (e.data === 1 && !me.tPlay) { everPlayed = true; me.tPlay = Date.now(); me.shown = true; me.lastMove = Date.now(); }
             if (e.data === 1) {
               clearTimeout(timer); clearTimeout(stallT); clearTimeout(kickT); slotDone();
               if (paused) { paused = false; revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 1300); return; }
@@ -582,7 +602,7 @@ function mountPlayer(box, vs, opts) {
               lost(v, false);
             }
           },
-          onError: (e) => { me.err = e && e.data; diagErr(v, me.err); why = 'yt' + (e && e.data); markDead(v.id); next(); }
+          onError: (e) => { me.err = e && e.data; diagErr(v, me.err); why = 'yt' + (e && e.data); ytFailed(v, me.err); next(); }
         }
       });
       rec.p = player;
@@ -1030,7 +1050,8 @@ function diagShow() {
       + 'trop lents (remplacés) : ' + (diagLog.slow.n || 0) + '  ' + JSON.stringify(diagLog.slowState) + '\n'
       + 'erreurs YouTube : ' + JSON.stringify(diagLog.err) + '\n'
       + 'écartés (mémoire) : ' + deadOnes.size + '  ·  zoom ' + Math.round(z * 100) + ' %  ·  ' + navigator.userAgent.replace(/^.*\) /, '') + '\n'
-      + (stuck.length ? 'pas en lecture :\n' + stuck.join('\n') : 'tout est en lecture');
+      + (embedBlocked ? 'YouTube refuse toute lecture intégrée dans ce navigateur (aucun direct n’a démarré)\n' : '')
+      + (!rs.length ? 'aucun lecteur YouTube actif' : stuck.length ? 'pas en lecture :\n' + stuck.join('\n') : 'tout est en lecture');
   };
   draw(); diagT = setInterval(draw, 1000);
 }
