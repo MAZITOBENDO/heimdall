@@ -31,6 +31,9 @@ button,input{font-family:inherit}
 #wall.drag{cursor:grabbing}
 /* Pendant l'effet : fond sombre derrière les cases, et chaque case sur sa propre couche GPU (pas de redessin à chaque image) */
 #wall.lens{background:var(--ink)}
+#edgeBlur{position:absolute;inset:0;z-index:2;pointer-events:none;display:none;opacity:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  -webkit-mask-image:radial-gradient(ellipse 70% 72% at 50% 52%,transparent 62%,#000 100%);mask-image:radial-gradient(ellipse 70% 72% at 50% 52%,transparent 62%,#000 100%)}
+#wall.lens #edgeBlur{display:block}
 #wall.lens .tile{will-change:transform;transition:width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
@@ -402,6 +405,8 @@ let apiError = '';
 const tiles = new Map();
 const wall = $('wall');
 const world = document.createElement('div'); world.id = 'world'; wall.appendChild(world);
+// Flou des bords pendant les déplacements : une seule couche par-dessus le mur, masquée au centre.
+const edgeBlur = document.createElement('div'); edgeBlur.id = 'edgeBlur'; wall.appendChild(edgeBlur);
 
 /* Une case = un direct qui tourne. Pas de case vide, pas de doublon. */
 let items = [], grid = { gw: 0, gh: 0 }, buildGen = 0, lastErr = null;
@@ -995,6 +1000,7 @@ function lensStep(now) {
   lensS += (lensV - lensS) * (1 - Math.exp(-dt / 70)); lensV *= Math.exp(-dt / 110);
   const on = lensS > 0.003 || lensV > 0.003;
   if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); }
+  edgeBlur.style.opacity = on ? Math.min(1, lensS * 1.8).toFixed(3) : '0';
   const W1 = innerWidth, hh = headerH(), cx = W1 / 2, cy = (innerHeight + hh) / 2, rx = W1 / 2, ry = (innerHeight - hh) / 2;
   const tw = W0 * z, th = H0 * z;
   // Seules les cases présentes dans la page (une centaine) sont touchées, et parmi elles seulement celles à l'écran.
