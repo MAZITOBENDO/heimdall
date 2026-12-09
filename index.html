@@ -77,9 +77,10 @@ button,input{font-family:inherit}
 #wall.small .msg,#wall.small .veil span{display:none}
 #wall.tiny .lbl,#wall.tiny .time,#wall.tiny .dot{display:none}
 /* Couleur du site : deux pastilles discrètes à gauche du zoom */
-#colors{position:absolute;right:calc(14px + 132px + 8px);bottom:14px;z-index:4;height:34px;display:flex;align-items:center;gap:6px;padding:0 9px;background:#fff;border:1px solid var(--main)}
-#colors .sw{width:14px;height:14px;padding:0;border:1px solid transparent;cursor:pointer}
-#colors .sw[aria-pressed="true"]{outline:1px solid var(--ink);outline-offset:2px}
+#colors{position:absolute;right:calc(14px + 132px + 8px);bottom:14px;z-index:4;height:34px;display:flex;border:1px solid #fff;box-sizing:border-box}
+#colors .sw{width:34px;height:100%;padding:0;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#colors .sw+.sw{border-left:1px solid #fff}
+#colors .sw[aria-pressed="true"]::after{content:'';width:6px;height:6px;border-radius:50%;background:#fff}
 #zoom{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--main)}
 #zoom button{width:34px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;background:#fff;border:0;cursor:pointer}
 #zoom button:hover{background:var(--light)}
@@ -127,10 +128,13 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .burger[aria-expanded="true"] span:nth-child(1){transform:translateY(7px) rotate(45deg)}
 .burger[aria-expanded="true"] span:nth-child(2){opacity:0}
 .burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
-.menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px;background:var(--main);border:1px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;min-width:180px;padding:0;background:var(--main);border:1px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+/* Rubriques du menu : pas de cadres, juste un trait entre chacune */
+.tools .menu .btn{width:100%;height:42px;border:0;background:transparent;color:#fff}
+.tools .menu .btn+.btn{border-top:1px solid rgba(255,255,255,.55)}
+.tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
 .tools{gap:8px}
-.menu .btn{width:150px}
 .sw{width:28px;height:28px;border:1px solid rgba(255,255,255,.5);cursor:pointer}
 .sw[aria-pressed="true"]{border:1px solid #fff}
 .btn{min-height:28px;padding:0 10px 0 12px;font-weight:700;font-size:11px;letter-spacing:.16em;cursor:pointer;border:1px solid #fff}
@@ -148,7 +152,7 @@ a.btn{text-decoration:none}
 .chip{min-height:26px;padding:0 7px 0 9px;background:transparent;color:var(--ink);border:1px solid var(--main);font-weight:700;font-size:10px;letter-spacing:.16em;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--main);color:#fff}
 #count{margin-left:auto;font:11px var(--f-mach)}
-#hint{position:absolute;left:14px;bottom:14px;z-index:4;padding:5px 10px;background:#fff;color:var(--ink);font:11px var(--f-mach);pointer-events:none}
+#hint{position:absolute;left:14px;bottom:14px;z-index:4;padding:2px 6px;background:#fff;color:var(--ink);font:8px/1.4 var(--f-mach);letter-spacing:.04em;pointer-events:none}
 #banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;max-width:min(640px,calc(100% - 28px));padding:10px 14px;background:#B8322A;color:#fff;font:12px/1.5 var(--f-mach);display:none}
 #empty{position:absolute;top:80px;left:0;right:0;bottom:0;z-index:3;display:none;align-items:center;justify-content:center;padding:24px;background:var(--main);color:#fff;font-size:14px;letter-spacing:.16em;text-align:center;pointer-events:none}
 
@@ -225,7 +229,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <button class="btn solid" id="random">ALÉATOIRE</button>
       <button class="btn ghost" id="center">RECENTRER</button>
       <button class="btn ghost" id="refresh" title="Chercher à nouveau les directs en cours">ACTUALISER</button>
-      <a class="btn ghost" id="about" href="a-propos.html?v=6">À PROPOS</a>
+      <a class="btn ghost" id="about" href="a-propos.html?v=7">À PROPOS</a>
       <button class="btn ghost" id="keyBtn">CLÉ YOUTUBE</button>
       </div>
     </div>
