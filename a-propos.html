@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heimdall — à propos</title>
+<title>Heimdall — information</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Mono:wght@400;500&family=Saira:wdth,wght@100..125,400..700&display=swap">
 <style>
@@ -26,21 +26,22 @@ html,body{margin:0;height:100%;background:#050505;color:#fff;font-family:var(--f
 .screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;animation:jit 6s steps(1) infinite}
 .screen::-webkit-scrollbar{display:none}
 @keyframes jit{0%,100%{transform:none}31%{transform:translateX(1.5px)}32%{transform:none}67%{transform:translateX(-2px) skewX(.4deg)}67.6%{transform:none}88%{transform:translateX(1px)}88.4%{transform:none}}
-.wrap{max-width:660px;text-align:center;margin:0 auto;padding:clamp(70px,11vh,120px) clamp(22px,6vw,70px) 120px;filter:blur(.2px) saturate(1.15)}
+.wrap{max-width:1240px;min-height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center;margin:0 auto;padding:clamp(56px,9vh,90px) clamp(22px,6vw,90px);filter:blur(.2px) saturate(1.15)}
 .vhs{text-shadow:-2px 0 rgba(255,40,60,.55), 2px 0 rgba(40,220,255,.5), 0 0 6px rgba(255,255,255,.35)}
 .warn{display:block;margin:0 auto 6px;text-align:center;font:400 clamp(16px,2.2vw,24px)/1 var(--f-chif);letter-spacing:.14em;color:var(--yel);
   text-shadow:-3px 0 rgba(255,40,40,.6), 3px 0 rgba(40,200,255,.45), 0 0 14px rgba(244,211,94,.45)}
-.logo{display:block;width:min(380px,76%);height:auto;margin:22px auto 10px;fill:#fff;filter:drop-shadow(-2px 0 rgba(255,40,60,.6)) drop-shadow(2px 0 rgba(40,220,255,.55)) drop-shadow(0 0 8px rgba(255,255,255,.35))}
-.sub{text-align:center;font:500 clamp(9px,1.1vw,11px) var(--f-etiq);letter-spacing:.42em;margin:0 0 44px}
-.ch{margin:0 0 34px;text-align:center}
-.num{font:400 clamp(15px,1.7vw,20px)/1 var(--f-chif);color:var(--yel);margin:0 0 8px;
+.logo{display:block;width:min(620px,46vw,62vh);height:auto;margin:0 auto 1.4vh;fill:#fff;filter:drop-shadow(-2px 0 rgba(255,40,60,.6)) drop-shadow(2px 0 rgba(40,220,255,.55)) drop-shadow(0 0 8px rgba(255,255,255,.35))}
+.sub{text-align:center;font:500 clamp(10px,1.6vmin,15px) var(--f-etiq);letter-spacing:.42em;margin:0 0 6vh}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5vh clamp(28px,4vw,64px)}
+.ch{margin:0;text-align:center}
+.num{font:400 clamp(17px,2.9vmin,28px)/1 var(--f-chif);color:var(--yel);margin:0 0 8px;
   text-shadow:-2px 0 rgba(255,40,40,.55), 2px 0 rgba(40,200,255,.45), 0 0 10px rgba(244,211,94,.4)}
-h2{margin:0 0 8px;font:500 clamp(11px,1.2vw,13px) var(--f-etiq);letter-spacing:.24em;text-transform:uppercase}
-p,li{margin:0 0 4px;font:400 clamp(14px,1.45vw,16px)/1.3 var(--f-etiq);text-align:center}
+h2{margin:0 0 1vh;font:500 clamp(12px,1.9vmin,17px) var(--f-etiq);letter-spacing:.24em;text-transform:uppercase}
+p,li{margin:0;font:400 clamp(15px,2.35vmin,22px)/1.3 var(--f-etiq);text-align:center}
 ul{margin:0;padding:0;list-style:none}
 li::before{content:'▶ ';color:var(--yel)}
 kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0 .35em}
-.back{display:inline-block;margin:14px auto 0;padding:9px 18px;border:2px solid #fff;color:#fff;text-decoration:none;font:500 11px var(--f-etiq);letter-spacing:.24em}
+.back{display:inline-block;margin:6vh auto 0;padding:1.2vh 2.2vh;border:2px solid #fff;color:#fff;text-decoration:none;font:500 clamp(11px,1.6vmin,14px) var(--f-etiq);letter-spacing:.24em}
 .back:hover,.back:focus-visible{background:#fff;color:var(--main);text-shadow:none;outline:none}
 .end{text-align:center}
 /* Affichage du magnétoscope */
@@ -63,7 +64,8 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
 .glass{background:linear-gradient(160deg,rgba(255,255,255,.09) 0%,transparent 28%,transparent 75%,rgba(255,255,255,.03) 100%)}
 .flick{background:#fff;opacity:0;animation:flick 4.7s infinite}
 @keyframes flick{0%,100%{opacity:0}48%{opacity:0}49%{opacity:.025}50%{opacity:0}83%{opacity:.018}84%{opacity:0}}
-@media (max-width:600px){.osd{font-size:13px}.wrap{padding-bottom:90px}.osd.bl,.osd.br{background:rgba(7,11,42,.55);padding:2px 6px}}
+@media (max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.grid{grid-template-columns:1fr;gap:28px}.logo{width:80%}.osd{font-size:13px}.wrap{padding-bottom:90px}.osd.bl,.osd.br{background:rgba(7,11,42,.55);padding:2px 6px}}
 @media (prefers-reduced-motion:reduce){.tv,.screen,.track,.flick,.blink{animation:none}.track{display:none}}
 </style>
 </head>
@@ -74,47 +76,20 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
     <div class="wrap">
       <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
       <div class="sub vhs">MUR DE CAMÉRAS EN DIRECT</div>
-
-      <section class="ch"><div class="num">[01]</div><div class="vhs">
-        <h2>Le projet</h2>
-        <p>Heimdall rassemble sur une seule page des milliers de caméras publiques qui filment en direct : routes, ponts, carrefours et villes de Californie, de Londres, du Tennessee et d'Hawaï. Elles sont posées côte à côte comme dans une régie de surveillance géante, sauf qu'ici tout est public.</p>
-      </div></section>
-
-      <section class="ch"><div class="num">[02]</div><div class="vhs">
-        <h2>Pourquoi ce nom</h2>
-        <p>Dans la mythologie nordique, Heimdall est le gardien du pont Bifröst. Il voit à des centaines de lieues, de jour comme de nuit, et entend l'herbe pousser. Le site lui emprunte ce regard qui ne dort jamais.</p>
-      </div></section>
-
-      <section class="ch"><div class="num">[03]</div><div class="vhs">
-        <h2>À quoi ça sert</h2>
-        <ul>
-          <li>Regarder le monde en ce moment même, sans montage ni filtre.</li>
-          <li>Voir la lumière, la météo et la circulation à l'autre bout de la planète.</li>
-          <li>Comparer les fuseaux : chaque case affiche l'heure locale de sa caméra.</li>
-          <li>Laisser tourner un écran d'ambiance, une fenêtre ouverte sur ailleurs.</li>
-        </ul>
-      </div></section>
-
-      <section class="ch"><div class="num">[04]</div><div class="vhs">
-        <h2>Comment ça marche</h2>
-        <p>Les images viennent de flux publics diffusés par les services routiers : Caltrans en Californie, Transport for London, et les départements des transports du Tennessee et d'Hawaï. Chaque heure, un robot vérifie quels flux tournent vraiment ; seuls ceux qui jouent en vidéo sont gardés. Si une source ne répond pas chez vous, votre navigateur l'écarte de lui-même.</p>
-      </div></section>
-
-      <section class="ch"><div class="num">[05]</div><div class="vhs">
-        <h2>Mode d'emploi</h2>
-        <ul>
-          <li>Glisser pour explorer le mur, molette ou <kbd>+</kbd> <kbd>−</kbd> pour zoomer.</li>
-          <li>Cliquer sur une case pour l'ouvrir en grand.</li>
-          <li>Taper une ville ou un thème dans « Mot clé » (Londres, plage, pont…).</li>
-          <li>« Aléatoire » vous téléporte sur une caméra au hasard.</li>
-        </ul>
-      </div></section>
-
-      <section class="ch"><div class="num">[06]</div><div class="vhs">
-        <h2>Respect</h2>
-        <p>Heimdall n'affiche que des caméras déjà diffusées publiquement par leurs exploitants. Il n'archive pas les vidéos et n'identifie personne : il montre simplement les directs, tels qu'ils sont.</p>
-      </div></section>
-
+      <div class="grid">
+        <section class="ch"><div class="num">[01]</div><div class="vhs"><h2>Le projet</h2>
+          <p>Des milliers de caméras publiques qui filment en direct, réunies sur un seul mur : Californie, Londres, Tennessee, Hawaï.</p></div></section>
+        <section class="ch"><div class="num">[02]</div><div class="vhs"><h2>Pourquoi ce nom</h2>
+          <p>Dans la mythologie nordique, Heimdall garde le pont Bifröst : il voit tout, de jour comme de nuit.</p></div></section>
+        <section class="ch"><div class="num">[03]</div><div class="vhs"><h2>À quoi ça sert</h2>
+          <p>Regarder le monde en ce moment même : la lumière, la météo, la circulation et l'heure locale de chaque caméra.</p></div></section>
+        <section class="ch"><div class="num">[04]</div><div class="vhs"><h2>Comment ça marche</h2>
+          <p>Des flux publics des services routiers, vérifiés chaque heure par un robot. Seuls ceux qui tournent sont gardés.</p></div></section>
+        <section class="ch"><div class="num">[05]</div><div class="vhs"><h2>Mode d'emploi</h2>
+          <p>Glisser pour explorer, molette pour zoomer, cliquer pour agrandir. Chercher une ville, un thème, ou tenter l'aléatoire.</p></div></section>
+        <section class="ch"><div class="num">[06]</div><div class="vhs"><h2>Respect</h2>
+          <p>Uniquement des caméras déjà publiques. Rien n'est archivé, personne n'est identifié.</p></div></section>
+      </div>
       <div class="end"><a class="back vhs" href="./">▶ RETOUR AU MUR</a></div>
     </div>
   </div>
