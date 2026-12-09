@@ -287,6 +287,57 @@ let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/* ---- Recherche : mots-clés en français ou en anglais, sur les directs YouTube ET les caméras publiques ---- */
+// Chaque groupe réunit des mots équivalents (sans accents) : taper l'un trouve les autres.
+const SYN = [
+  'londres london', 'venise venice venezia', 'rome roma', 'florence firenze', 'milan milano', 'naples napoli', 'genes genova genoa', 'turin torino',
+  'lisbonne lisbon lisboa', 'seville sevilla', 'barcelone barcelona', 'copenhague copenhagen kobenhavn', 'bruxelles brussels', 'varsovie warsaw warszawa',
+  'vienne vienna wien', 'munich munchen muenchen', 'cologne koln', 'prague praha', 'athenes athens athina', 'moscou moscow', 'pekin beijing',
+  'le cap|cape town', 'edimbourg edinburgh', 'geneve geneva genf', 'anvers antwerp antwerpen', 'la haye|the hague|den haag', 'le caire|cairo',
+  'la havane|havana|habana', 'singapour singapore', 'mexico|mexico city|cdmx|ciudad de mexico', 'rio|rio de janeiro|copacabana', 'tokyo tokio',
+  'new york|nyc|manhattan|brooklyn|bronx|queens|staten island', 'san francisco', 'los angeles', 'helsinki helsingfors', 'hong kong|hongkong',
+  'angleterre|england|royaume uni|uk|united kingdom|britain|grande bretagne|great britain', 'etats unis|usa|united states|america|amerique',
+  'californie california', 'japon japan nippon', 'italie italy italia', 'espagne spain espana', 'allemagne germany deutschland', 'suisse switzerland schweiz svizzera',
+  'autriche austria', 'grece greece', 'norvege norway norge', 'suede sweden sverige', 'danemark denmark', 'finlande finland suomi', 'islande iceland',
+  'pays bas|netherlands|holland|hollande', 'belgique belgium', 'pologne poland', 'bresil brazil brasil', 'mexique mexico', 'chine china', 'coree korea',
+  'thailande thailand', 'indonesie indonesia', 'australie australia', 'turquie turkey turkiye', 'egypte egypt', 'croatie croatia hrvatska', 'irlande ireland',
+  'ecosse scotland', 'afrique du sud|south africa', 'nouvelle zelande|new zealand', 'russie russia', 'inde india', 'maroc morocco', 'caraibes caribbean',
+  'plage beach playa praia spiaggia', 'mer sea ocean oceano', 'port harbour harbor marina porto', 'bateau boat ship ferry navire cruise croisiere',
+  'aeroport airport', 'avion plane aircraft airplane jet planespotting', 'train railway rail gare station railroad trains', 'trafic traffic highway autoroute motorway freeway road route',
+  'rue street calle strada', 'pont bridge ponte', 'monument landmark', 'montagne mountain alpes alps', 'neige snow ski', 'volcan volcano eruption',
+  'aurore|aurora|aurores boreales|northern lights', 'animal animaux wildlife faune safari', 'oiseau bird nest', 'chat cat kitten chaton', 'chien dog puppy chiot',
+  'lac lake lago', 'riviere river fleuve', 'foret forest', 'desert', 'nuit night', 'espace|space|iss|earth|vue de l espace', 'ville city downtown skyline',
+  'aquarium|reef|underwater|sous marin|recif', 'ferme farm', 'tempete storm meteo weather', 'cascade waterfall', 'parc park', 'place square plaza piazza'
+].map((g) => g.split(g.includes('|') ? '|' : ' '));
+const SYN_OF = new Map(); for (const g of SYN) for (const w of g) SYN_OF.set(w, g);
+const STOPQ = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'a', 'au', 'aux', 'en', 'et', 'sur', 'the', 'of', 'in', 'on', 'live', 'cam', 'cams', 'webcam', 'webcams', 'direct', 'directs', 'camera', 'cameras', 'video', 'videos', 'stream']);
+const flat = (t) => ' ' + norm(t || '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+// Mots du dictionnaire : mot entier, pluriel compris (« chat » trouve « cats » mais pas « Chatham »).
+// Autres mots : il suffit qu'ils commencent un mot du texte (« shib » trouve « Shibuya »), sauf les mots
+// de 3 lettres ou moins, qui doivent correspondre en entier.
+const hit = (txt, w, exact) => (exact || w.length <= 3 ? [' ', 's ', 'x ', 'es '].some((e) => txt.includes(' ' + w + e)) : txt.includes(' ' + w));
+function queryMatcher(raw) {
+  let n = flat(raw); if (!n.trim() || n === ' tout ') return null;
+  const needles = [];
+  // Expressions de plusieurs mots d'abord (« new york », « royaume uni »…).
+  for (const g of SYN) for (const w of g) if (w.includes(' ') && n.includes(' ' + w + ' ')) { needles.push([g, true]); n = n.replace(' ' + w + ' ', ' '); }
+  for (const w of n.trim().split(' ')) {
+    if (!w || STOPQ.has(w)) continue;
+    const g = SYN_OF.get(w) || SYN_OF.get(w.replace(/[sx]$/, '')); needles.push(g ? [g, true] : [[w], false]);
+  }
+  if (!needles.length) return null;
+  return (txt) => needles.every(([g, exact]) => g.some((w) => hit(txt, w, exact)));
+}
+// Texte cherché pour chaque direct : titre et chaîne (YouTube) ou nom, lieu et source (caméras publiques),
+// plus les thèmes sous lesquels le robot l'a trouvé (« beach live cam »…).
+const searchTxt = new Map(); let setsOf = null;
+function textOf(v) {
+  let t = searchTxt.get(v.id); if (t) return t;
+  if (!setsOf) { setsOf = new Map(); if (shared) for (const k of Object.keys(shared.sets)) if (k[0] !== '*') for (const x of shared.sets[k]) { const id = typeof x === 'string' ? x : x.id; setsOf.set(id, (setsOf.get(id) || '') + ' ' + k); } }
+  t = flat(v.cam ? [v.name, v.place, v.src, 'camera publique trafic traffic route road'].join(' ') : [v.title, v.channel].join(' ') + ' ' + (setsOf.get(v.id) || ''));
+  searchTxt.set(v.id, t); return t;
+}
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
 const decode = (s) => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
 const ytSearchQ = (query) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) + '&sp=EgJAAQ%253D%253D';
@@ -714,14 +765,14 @@ function build() {
   if (mode.kind === 'yt') {
     for (const v of mode.vs || []) addVid(v, mode.label, mode.query);
   } else {
-    const n = norm(q.trim()), all = !n || n === 'tout';
-    const cams = all ? CAMS : CAMS.filter((k) => norm(k[0] + ' ' + k[1] + ' ' + k[2] + ' ' + (TAGS[k[2]] || '')).includes(n));
+    const match = queryMatcher(q), all = !match;
+    const cams = all ? CAMS : CAMS.filter((k) => match(flat(k[0] + ' ' + k[1] + ' ' + k[2] + ' ' + (TAGS[k[2]] || '') + ' ' + (LIVE[k[0]] || ''))));
     const jobs = cams.map((k) => { const it = { key: 'c:' + k[0], d: { city: k[0], country: k[1], cat: k[2], off: k[3] }, alts: [], state: 'wait' }; items.push(it); return resolveCity(it, gen); });
     // Puis tous les autres directs déjà trouvés (filtres, recherches) qui ne sont pas encore au mur.
     Promise.allSettled(jobs).then(() => livePool()).then((pool) => {
       if (gen !== buildGen) return;
       let added = 0;
-      for (const v of pool) if (all || norm(v.title + ' ' + v.channel).includes(n)) if (addVid(v, 'DIRECT')) added++;
+      for (const v of pool) if (all || match(textOf(v))) if (addVid(v, 'DIRECT')) added++;
       if (added) layout();
     });
   }
@@ -1136,7 +1187,9 @@ $('keyDlg').addEventListener('close', () => {
   for (const k of Object.keys(cache)) if (!cache[k].vs || !cache[k].vs.length) delete cache[k];
   store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; build();
 });
-$('q').addEventListener('input', (e) => setQ(e.target.value));
+// On attend la fin de la frappe avant de reconstruire le mur.
+let qT = 0;
+$('q').addEventListener('input', (e) => { clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => setQ(v), 250); });
 $('q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const v = e.target.value.trim(); if (!v) return;
