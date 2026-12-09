@@ -42,7 +42,7 @@ button,input{font-family:inherit}
 #sel .veil.pic span{display:inline-block;padding:8px 12px;background:rgba(0,0,0,.45)}
 .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .tile .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc((var(--tw,379px) + 7px) * var(--q,1));height:calc((var(--tw,379px) + 7px) * var(--q,1) * .5625 + 183px);transform:translate(-50%,-50%) scale(var(--iq,1))}
-#sel .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:max(100vw,177.78vh);height:calc(max(100vw,177.78vh) * .5625 + 260px);transform:translate(-50%,-50%)}
+#sel .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc(max(100vw,177.78vh) * var(--sq,1));height:calc((max(100vw,177.78vh) * .5625 + 260px) * var(--sq,1));transform:translate(-50%,-50%) scale(var(--isq,1))}
 @keyframes pulse{50%{opacity:.35}}
 .snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .cam .snap{transition:opacity .35s ease}
@@ -505,19 +505,19 @@ const inUse = new Map();
 // Registre des lecteurs : sert au chien de garde, au déblocage au premier geste et au panneau de diagnostic.
 const players = new Set();
 const ST = { '-1': 'non démarré', 0: 'terminé', 1: 'lecture', 2: 'pause', 3: 'chargement', 5: 'en attente' };
-// Chien de garde : toutes les 2 s, une vidéo dont l'image n'avance plus est relancée (6 s), puis rechargée ou remplacée (12 s).
+// Chien de garde : chaque seconde, une vidéo dont l'image n'avance plus est cachée et relancée (2 s), puis rechargée ou remplacée (9 s).
 setInterval(() => {
   if (document.hidden) return;
   const now = Date.now();
   for (const r of players) {
     if (!r.shown || !r.p) continue;
     let ct = -1; try { ct = r.p.getCurrentTime(); } catch (_) {}
-    if (ct !== r.lastCt) { r.lastCt = ct; r.lastMove = now; r.kicked = false; continue; }
+    if (ct !== r.lastCt) { r.lastCt = ct; r.lastMove = now; if (r.kicked && r.show) r.show(); r.kicked = false; continue; }
     const idle = now - (r.lastMove || now);
-    if (idle > 12000) { diagLog.freezes = (diagLog.freezes || 0) + 1; r.lastMove = now; r.frozen(); }
-    else if (idle > 6000 && !r.kicked) { r.kicked = true; r.hide(); try { r.p.mute(); r.p.playVideo(); } catch (_) {} }
+    if (idle > 9000) { diagLog.freezes = (diagLog.freezes || 0) + 1; r.lastMove = now; r.frozen(); }
+    else if (idle > 2000 && !r.kicked) { r.kicked = true; r.hide(); try { r.p.mute(); r.p.playVideo(); } catch (_) {} }
   }
-}, 2000);
+}, 1000);
 document.addEventListener('visibilitychange', () => { const now = Date.now(); for (const r of players) r.lastMove = now; });
 // Premier clic / glissement / touche : certains navigateurs n'autorisent la lecture qu'après un geste ; on relance tout.
 const kickAll = () => { for (const r of players) if (r.p && r.state !== 1 && r.state !== 3) { r.hide(); try { r.p.mute(); r.p.playVideo(); } catch (_) {} } };
@@ -556,7 +556,7 @@ function mountPlayer(box, vs, opts) {
     if (killed) return;
     cover('RECONNEXION…'); if (opts.onLost) opts.onLost();
     tries[v.id] = (tries[v.id] || 0) + 1;
-    if (same && tries[v.id] <= 2) { clear(); load(v); } else { markDead(v.id); next(); }
+    if (same && tries[v.id] <= (owner ? 1 : 2)) { clear(); load(v); } else { markDead(v.id, same ? 30 * 60e3 : undefined); next(); }
   };
   const load = (v) => {
     if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster(v); }
@@ -569,7 +569,9 @@ function mountPlayer(box, vs, opts) {
       const kick = (p) => { try { p.mute(); p.playVideo(); } catch (_) {} };
       rec = { v, p: null, state: -2, t0: Date.now(), tPlay: 0, err: 0, shown: false, big: !!opts.first, frozen: () => { if (!killed && wrap === mine) lost(v, true); },
         // Cache la vidéo sous l'image du direct (aucune icône YouTube visible) jusqu'à ce qu'elle rejoue vraiment.
-        hide: () => { if (killed || wrap !== mine || !shown) return; clearTimeout(revealT); paused = true; cover('RECONNEXION…'); } };
+        hide: () => { if (killed || wrap !== mine || !shown) return; clearTimeout(revealT); paused = true; cover('RECONNEXION…'); },
+        // L'image repart d'elle-même (sans nouvel événement YouTube) : on la remontre.
+        show: () => { if (killed || wrap !== mine || !paused || me.state !== 1) return; paused = false; clearTimeout(revealT); revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 800); } };
       players.add(rec); const me = rec;
       player = new YT.Player(tgt, {
         host: 'https://www.youtube-nocookie.com', videoId: v.id,
@@ -644,13 +646,14 @@ function mountCam(box, cam, opts) {
   const stopVideo = () => { clearTimeout(timer); if (hls) { try { hls.destroy(); } catch (_) {} hls = null; } if (video) { video.remove(); video = null; } };
   const images = () => {
     stopVideo(); if (killed) return;
+    timer = setTimeout(() => { if (!shown && !killed) { kill(); opts.onFail(); } }, 10000);
     const a = new Image(), b = new Image(); let front = a;
     for (const im of [a, b]) { im.className = 'snap'; im.alt = ''; im.style.opacity = 0; wrap.appendChild(im); }
     const next = () => {
       if (killed) return;
       const back = front === a ? b : a;
-      back.onload = () => { if (killed) return; back.style.opacity = 1; front.style.opacity = 0; front = back; fails = 0; reveal(); timer = setTimeout(next, opts.video ? cam.every || 5000 : Math.max(8000, cam.every || 5000)); };
-      back.onerror = () => { if (killed) return; fails++; if (!shown && fails >= 2) { kill(); opts.onFail(); } else timer = setTimeout(next, 8000); };
+      back.onload = () => { if (killed) return; clearTimeout(timer); back.style.opacity = 1; front.style.opacity = 0; front = back; fails = 0; reveal(); timer = setTimeout(next, opts.video ? cam.every || 5000 : Math.max(8000, cam.every || 5000)); };
+      back.onerror = () => { if (killed) return; fails++; if (!shown && fails >= 2) { kill(); opts.onFail(); } else if (shown) { clearTimeout(timer); timer = setTimeout(next, 8000); } else setTimeout(next, 1500); };
       camLoad(back, camImg(cam), () => !killed);
     };
     next();
@@ -884,7 +887,7 @@ function stream() {
   // Ensuite l'anneau juste autour de l'écran (une demi-case) : en glissant, ces directs tournent déjà.
   const ring = sel ? [] : ts.filter((t) => t.it.state === 'ok' && !inViewT(t) && inViewT(t, W * 0.6)).sort((a, b) => dist(a) - dist(b));
   const cand = vis.concat(ring);
-  const want = new Set(cand.filter((t) => !t.d.cam && !(t.it.retry > now)).slice(0, ytN).concat(cand.filter((t) => t.d.cam).slice(0, camN)));
+  const want = new Set(vis.filter((t) => !t.d.cam && !(t.it.retry > now)).slice(0, ytN).concat(cand.filter((t) => t.d.cam).slice(0, camN)));
   // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
   for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t) && !onlySprite(t)) snapTile(t); }
   for (const t of vis) {
@@ -986,14 +989,19 @@ function openSel(tl) {
     });
     $('close').focus(); return;
   }
+  // Démarrage rapide : YouTube choisit la qualité selon la taille réelle du lecteur. On le lance petit
+  // (qualité légère, image agrandie), puis on lui rend sa vraie taille une fois l'image en route.
+  const small = () => { const w = Math.max(innerWidth, innerHeight * 1.7778), sq = Math.min(1, Math.max(400, 960 / (devicePixelRatio || 1)) / w); box.style.setProperty('--sq', sq); box.style.setProperty('--isq', 1 / sq); };
+  small();
   Promise.resolve(cands(tl)).then((vs) => {
     if (sel !== d) return;
     selKill = mountPlayer(box, vs, {
-      first: true, force: true, timeout: 12000,
+      first: true, force: true, timeout: 20000,
       poster: (v) => 'url("https://i.ytimg.com/vi/' + v.id + '/maxresdefault_live.jpg"), url("https://i.ytimg.com/vi/' + v.id + '/hqdefault_live.jpg"), ' + ytPoster(v),
-      onLost: () => { selPlayer = null; $('sound').classList.remove('show'); },
+      onLost: () => { selPlayer = null; $('sound').classList.remove('show'); small(); },
       onPlay: (v, player) => {
         if (sel !== d) return;
+        setTimeout(() => { if (sel === d && selPlayer === player) { box.style.setProperty('--sq', 1); box.style.setProperty('--isq', 1); } }, 4000);
         selPlayer = player; $('sound').classList.add('show'); setSound(soundOn);
         const a = document.createElement('a'); a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id); a.target = '_blank'; a.rel = 'noopener';
         a.textContent = v.channel + ' — ' + v.title; $('selSrc').textContent = ''; $('selSrc').append('Source' + NN + ': ', a);
