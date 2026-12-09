@@ -27,7 +27,9 @@ jobs:
         with:
           node-version: 20
       - name: Chercher et vérifier les directs
-        run: node tools/update-lives.mjs
+        run: |
+          npm install --no-save --no-package-lock --silent jpeg-js@0.4 || true
+          node tools/update-lives.mjs
         env:
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
       - name: Publier lives.json

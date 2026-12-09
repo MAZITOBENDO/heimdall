@@ -290,7 +290,19 @@ const checkFile = existsSync('cam-check.json') ? JSON.parse(readFileSync('cam-ch
 const camCheck = checkFile.cams || {}, badHash = new Set(checkFile.bad || []);
 {
   const now = Date.now(), CHECK_EVERY = 3 * 3600e3, all = Object.keys(cams);
-  const todo = all.filter((id) => !camCheck[id] || now - camCheck[id].t > CHECK_EVERY * (0.67 + Math.random() * 0.66));
+  // Décodeur JPEG (installé par le workflow) : sert à reconnaître une image « hors service » blanche ou noire.
+  let jpeg = null; try { jpeg = (await import('jpeg-js')).default; } catch (_) {}
+  const V = jpeg ? 2 : 1;
+  const todo = all.filter((id) => !camCheck[id] || (camCheck[id].v || 1) < V || now - camCheck[id].t > CHECK_EVERY * (0.67 + Math.random() * 0.66));
+  // Part de pixels presque blancs / presque noirs (échantillonnés).
+  const looks = (buf) => {
+    try {
+      const im = jpeg.decode(buf, { useTArray: true, formatAsRGBA: false, maxMemoryUsageInMB: 256 });
+      let n = 0, white = 0, black = 0;
+      for (let i = 0; i < im.data.length; i += 3 * 17) { const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; n++; if (r > 232 && g > 232 && b > 232) white++; else if (r < 14 && g < 14 && b < 14) black++; }
+      return n ? { white: white / n, black: black / n } : null;
+    } catch (_) { return null; }
+  };
   const hashes = {}; let k = 0;
   const worker = async () => {
     while (k < todo.length) {
@@ -301,10 +313,12 @@ const camCheck = checkFile.cams || {}, badHash = new Set(checkFile.bad || []);
         const ct = r.headers.get('content-type') || '';
         if (r.ok && !/html|json|text/.test(ct)) {
           const buf = Buffer.from(await r.arrayBuffer());
+          const lk = jpeg && /jpe?g/i.test(ct + cams[id].img) ? looks(buf) : null;
+          if (lk && (lk.white > 0.55 || lk.black > 0.92)) { camCheck[id] = { t: now, ok: false, h: '', v: V, hs: 1 }; continue; }
           if (buf.length > 2000) { ok = true; h = createHash('sha1').update(buf).digest('hex').slice(0, 16); (hashes[h] ||= []).push(id); }
         }
       } catch (_) {}
-      camCheck[id] = { t: now, ok, h };
+      camCheck[id] = { t: now, ok, h, v: V };
     }
   };
   await Promise.all(Array.from({ length: 32 }, worker));
@@ -317,7 +331,8 @@ const camCheck = checkFile.cams || {}, badHash = new Set(checkFile.bad || []);
     const c = camCheck[id], src = id.split(':')[0];
     const st = (stat[src] ||= { ok: 0, mort: 0, hs: 0 });
     if (!okBy[src]) { st.ok++; st.nonVérifiable = true; continue; }
-    if (!c || !c.ok) { st.mort++; delete cams[id]; }
+    if (c && c.hs) { st.hs++; delete cams[id]; }
+    else if (!c || !c.ok) { st.mort++; delete cams[id]; }
     else if (badHash.has(c.h)) { st.hs++; delete cams[id]; }
     else st.ok++;
   }
