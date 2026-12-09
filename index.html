@@ -75,6 +75,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #boot .fill{height:100%;background:#fff;transform:scaleX(0);transform-origin:0 50%;transition:transform .3s ease}
 #bootN{font:700 22px/1 var(--f-chif);font-variant-numeric:tabular-nums}
 #boot small{font:11px var(--f-mach);opacity:.7}
+#diag{position:fixed;left:14px;top:120px;z-index:30;margin:0;max-width:min(760px,92vw);padding:12px 14px;background:rgba(10,14,20,.88);color:#cfe;font:12px/1.5 var(--f-mach);white-space:pre-wrap;pointer-events:none}
 .bar1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:6px 14px;background:var(--main);color:#fff;border-bottom:1px solid #fff}
 .brand{display:flex;align-items:center;gap:6px}
 .brand b{font:700 18px var(--f-etiq);letter-spacing:-.01em}
@@ -481,11 +482,31 @@ function markDead(id, ttl = 3 * 3600e3) {
 const inUse = new Map();
 /* Un voile couvre le lecteur tant que l'image ne tourne pas : on ne voit jamais l'interface de YouTube.
    Aucun appel play/pause sur un direct en cours (YouTube afficherait son icône) : s'il coupe, on recharge sous le voile. */
+// Registre des lecteurs : sert au chien de garde, au déblocage au premier geste et au panneau de diagnostic.
+const players = new Set();
+const ST = { '-1': 'non démarré', 0: 'terminé', 1: 'lecture', 2: 'pause', 3: 'chargement', 5: 'en attente' };
+// Chien de garde : toutes les 2 s, une vidéo dont l'image n'avance plus est relancée (6 s), puis rechargée ou remplacée (12 s).
+setInterval(() => {
+  if (document.hidden) return;
+  const now = Date.now();
+  for (const r of players) {
+    if (!r.shown || !r.p) continue;
+    let ct = -1; try { ct = r.p.getCurrentTime(); } catch (_) {}
+    if (ct !== r.lastCt) { r.lastCt = ct; r.lastMove = now; r.kicked = false; continue; }
+    const idle = now - (r.lastMove || now);
+    if (idle > 12000) { diagLog.freezes = (diagLog.freezes || 0) + 1; r.lastMove = now; r.frozen(); }
+    else if (idle > 6000 && !r.kicked) { r.kicked = true; try { r.p.mute(); r.p.playVideo(); } catch (_) {} }
+  }
+}, 2000);
+document.addEventListener('visibilitychange', () => { const now = Date.now(); for (const r of players) r.lastMove = now; });
+// Premier clic / glissement / touche : certains navigateurs n'autorisent la lecture qu'après un geste ; on relance tout.
+const kickAll = () => { for (const r of players) if (r.p && r.state !== 1) { try { r.p.mute(); r.p.playVideo(); } catch (_) {} } };
+for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, kickAll, { once: true, capture: true, passive: true });
 function mountPlayer(box, vs, opts) {
   let i = 0, player = null, wrap = null, timer = 0, stallT = 0, revealT = 0, kickT = 0, shown = false, killed = false, freeSlot = null;
   const tries = {}, owner = opts.owner || null;
   const seen = new Set(), list = vs.filter((v) => (opts.force || !deadOnes.has(v.id)) && !seen.has(v.id) && seen.add(v.id));
-  let why = '';
+  let why = '', rec = null;
   let cur = null, skipped = false;
   const release = () => { if (owner && cur && inUse.get(cur.id) === owner) inUse.delete(cur.id); cur = null; };
   const veil = document.createElement('div'); veil.className = 'veil';
@@ -496,6 +517,7 @@ function mountPlayer(box, vs, opts) {
   const slotDone = () => { if (freeSlot) { const f = freeSlot; freeSlot = null; f(); } };
   const clear = () => {
     clearTimeout(timer); clearTimeout(stallT); clearTimeout(revealT); clearTimeout(kickT); slotDone();
+    if (rec) { players.delete(rec); rec = null; }
     if (player) { try { player.destroy(); } catch (_) {} }
     if (wrap) wrap.remove(); player = null; wrap = null; shown = false;
   };
@@ -525,6 +547,8 @@ function mountPlayer(box, vs, opts) {
       if (killed || wrap !== mine || !mine.isConnected) { slotDone(); return; }
       let paused = false;
       const kick = (p) => { try { p.mute(); p.playVideo(); } catch (_) {} };
+      rec = { v, p: null, state: -2, t0: Date.now(), tPlay: 0, err: 0, shown: false, big: !!opts.first, frozen: () => { if (!killed && wrap === mine) lost(v, true); } };
+      players.add(rec); const me = rec;
       player = new YT.Player(tgt, {
         host: 'https://www.youtube-nocookie.com', videoId: v.id,
         playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, iv_load_policy: 3, disablekb: 1, modestbranding: 1, fs: 0, cc_load_policy: 0, origin: location.origin },
@@ -535,6 +559,8 @@ function mountPlayer(box, vs, opts) {
             kickT = setTimeout(() => { if (!shown && player === e.target && e.target.getPlayerState() !== 1) kick(e.target); }, 2500);
           },
           onStateChange: (e) => {
+            me.state = e.data;
+            if (e.data === 1 && !me.tPlay) { me.tPlay = Date.now(); me.shown = true; me.lastMove = Date.now(); }
             if (e.data === 1) {
               clearTimeout(timer); clearTimeout(stallT); clearTimeout(kickT); slotDone();
               if (paused) { paused = false; revealT = setTimeout(() => { if (!killed && wrap === mine) veil.classList.add('off'); }, 900); return; }
@@ -553,11 +579,12 @@ function mountPlayer(box, vs, opts) {
               lost(v, false);
             }
           },
-          onError: (e) => { why = 'yt' + (e && e.data); markDead(v.id); next(); }
+          onError: (e) => { me.err = e && e.data; diagErr(v, me.err); why = 'yt' + (e && e.data); markDead(v.id); next(); }
         }
       });
+      rec.p = player;
       try { player.getIframe().tabIndex = -1; } catch (_) {}
-      timer = setTimeout(() => { if (!shown) { why = 'slow'; if (opts.onSlow) opts.onSlow(); else lost(v, true); } }, opts.timeout || 15000);
+      timer = setTimeout(() => { if (!shown) { why = 'slow'; diagSlow(v, me.state); if (opts.onSlow) opts.onSlow(); else lost(v, true); } }, opts.timeout || 15000);
     }); } }, opts.first);
   };
   next();
@@ -978,6 +1005,33 @@ function fitTitle() {
   wrap.style.setProperty('--mqx', -dist + 'px'); wrap.style.animationDuration = Math.max(6, dist / 110) + 's';
 }
 addEventListener('resize', () => { if (sel) fitTitle(); });
+// Panneau de diagnostic (touche D) : état réel de chaque lecteur, temps de démarrage, erreurs YouTube.
+const diagLog = { err: {}, slow: {}, slowState: {} };
+function diagErr(v, code) { diagLog.err[code] = (diagLog.err[code] || 0) + 1; }
+function diagSlow(v, st) { diagLog.slow.n = (diagLog.slow.n || 0) + 1; diagLog.slowState[ST[st] || st] = (diagLog.slowState[ST[st] || st] || 0) + 1; }
+let diagT = 0;
+function diagShow() {
+  let el = $('diag');
+  if (el) { el.remove(); clearInterval(diagT); return; }
+  el = document.createElement('pre'); el.id = 'diag'; document.body.appendChild(el);
+  const draw = () => {
+    const rs = [...players], by = {}, starts = rs.filter((r) => r.tPlay).map((r) => (r.tPlay - r.t0) / 1000);
+    for (const r of rs) { const k = ST[r.state] || 'création'; by[k] = (by[k] || 0) + 1; }
+    const avg = starts.length ? (starts.reduce((a, b) => a + b, 0) / starts.length).toFixed(1) : '–';
+    const slowest = starts.length ? Math.max(...starts).toFixed(1) : '–';
+    const stuck = rs.filter((r) => r.state !== 1).map((r) => '  ' + r.v.id + '  ' + (ST[r.state] || 'création') + '  depuis ' + Math.round((Date.now() - r.t0) / 1000) + ' s' + (r.err ? '  erreur ' + r.err : '')).slice(0, 12);
+    const fr = diagLog.freezes || 0;
+    el.textContent = 'DIAGNOSTIC HEIMDALL (touche D pour fermer)\n'
+      + 'lecteurs : ' + rs.length + '  ·  ' + Object.entries(by).map(([k, n]) => k + ' ' + n).join('  ·  ') + '\n'
+      + 'démarrage moyen : ' + avg + ' s  ·  le plus lent : ' + slowest + ' s  ·  gels rattrapés : ' + fr + '\n'
+      + 'trop lents (remplacés) : ' + (diagLog.slow.n || 0) + '  ' + JSON.stringify(diagLog.slowState) + '\n'
+      + 'erreurs YouTube : ' + JSON.stringify(diagLog.err) + '\n'
+      + 'écartés (mémoire) : ' + deadOnes.size + '  ·  zoom ' + Math.round(z * 100) + ' %  ·  ' + navigator.userAgent.replace(/^.*\) /, '') + '\n'
+      + (stuck.length ? 'pas en lecture :\n' + stuck.join('\n') : 'tout est en lecture');
+  };
+  draw(); diagT = setInterval(draw, 1000);
+}
+addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !/input|textarea/i.test((e.target && e.target.tagName) || '')) diagShow(); });
 // Écran d'ouverture : on attend que les directs visibles tournent (85 %), 14 s au plus.
 function bootWatch() {
   const el = $('boot'), t0 = performance.now();
