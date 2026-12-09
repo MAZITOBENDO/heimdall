@@ -24,11 +24,12 @@
   --f-mach:'letter-gothic-std','Letter Gothic Std','IBM Plex Mono',monospace;
 }
 *{box-sizing:border-box}
-b,strong,.btn,.bar2 label,.chip,#sound,.stamp,.dlg-h{font-family:var(--f-etiq-b)}
+b,strong,.btn,.chip,#sound,.stamp,.dlg-h{font-family:var(--f-etiq-b)}
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit}
-#wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
+#wall{position:absolute;inset:0;cursor:default;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
 #wall.drag{cursor:grabbing}
+#wall .tile{cursor:pointer}
 #zoom svg{width:8px;height:8px}
 /* Pendant l'effet : fond sombre derrière le mur qui recule, le mur sur une seule couche GPU */
 #wall.lens{background:var(--ink)}
@@ -136,7 +137,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
 /* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
-.kwTab{box-sizing:border-box;height:22px;margin:0;padding:1px 9px 0 calc(9px + .2em);display:flex;align-items:center;justify-content:center;color:#fff;border:0;background:linear-gradient(#fff,#fff) 0 0/7px 1px,linear-gradient(#fff,#fff) 0 0/1px 7px,linear-gradient(#fff,#fff) 100% 0/7px 1px,linear-gradient(#fff,#fff) 100% 0/1px 7px,linear-gradient(#fff,#fff) 0 100%/7px 1px,linear-gradient(#fff,#fff) 0 100%/1px 7px,linear-gradient(#fff,#fff) 100% 100%/7px 1px,linear-gradient(#fff,#fff) 100% 100%/1px 7px;background-repeat:no-repeat;font:700 10px/1 var(--f-etiq-b);letter-spacing:.2em;cursor:pointer}
+.kwTab{box-sizing:border-box;height:22px;margin:0;padding:1px 9px 0 calc(9px + .2em);display:flex;align-items:center;justify-content:center;color:#fff;border:0;background:transparent;font:700 10px/1 var(--f-etiq-b);letter-spacing:.2em;cursor:pointer}
 .kwClose{width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--ink);cursor:pointer;margin-left:4px}
 .kwClose:hover{color:var(--main)}
 header.kwoff .bar2{display:none}
@@ -150,7 +151,6 @@ a.btn{text-decoration:none}
 /* Les trois boutons du bandeau : même taille, texte centré (le décalage gauche compense l'espacement après la dernière lettre). */
 .tools .btn{box-sizing:border-box;width:124px;height:28px;padding:0 0 0 .16em;display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap}
 .bar2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 14px;background:var(--light);color:var(--ink);border-bottom:1px solid var(--main)}
-.bar2 label{font-size:10px;font-weight:700;letter-spacing:.2em;margin-right:4px}
 #chips{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;flex:1 1 320px;min-width:0;padding:1px 0;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
 #chips::-webkit-scrollbar{display:none}
 .chip{flex:none}
@@ -214,7 +214,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="logo" viewBox="0 0 827.4 82.53"><path d="M81.05,0v33.73H23.5V0H0v82.41h23.5v-35.21h57.55v35.21h23.68V0h-23.68Z"/><path d="M141.89,69.44v-23.36h57.91v-11.49h-57.91V13.09h60.87V0h-83.81v82.41h84.37v-12.97h-61.43Z"/><path d="M216.93,0v82.41h23.69V0h-23.69Z"/><path d="M359.93,0l-32.94,61.16h-.74L292.95,0h-38.12v82.41h23.13l-.87-54.28c-.05-2.95,6.07-3.73,7.64-.97l31.53,55.25h21.28l31.04-55.48c1.55-2.76,7.69-2,7.66.95l-.58,54.53h23.12V0h-38.85Z"/><path d="M520.13,34.03v-3.51c0-10.88-3.8-18.68-11.38-23.42-7.59-4.73-19.28-7.1-35.07-7.1h-60.68v82.41h64.76c18.74,0,30.52-3.77,35.34-11.31,4.81-7.53,7.21-16.4,7.21-26.62v-6.92c-.12-1.15-.18-2.33-.18-3.53ZM496.07,45.96c0,6.92-1.26,12.5-3.79,16.74-2.53,4.24-9.96,6.37-22.3,6.37h-33.49V13.59h34.97c6.42,0,11.75.74,16.01,2.22,4.25,1.48,6.81,4.66,7.68,9.52.49,2.63.77,5.31.83,8.03.06,2.72.09,5.44.09,8.15v4.45Z"/><path d="M680.92,68.57c-3.39,0-6.14-1.83-6.14-4.09V0h-24.05v82.41h81.22v-13.84h-51.03Z"/><path d="M776.36,68.57c-3.39,0-6.13-1.83-6.13-4.09V0h-24.06v82.41h81.23v-13.84h-51.04Z"/><polygon points="636.51 82.53 611.9 82.53 611.84 82.41 636.45 82.41 636.51 82.53"/><path d="M595.43.12v-.12h-34.04l-41.08,82.41h50.86v-24.45c-6.44-2.74-10.96-9.12-10.96-16.56,0-9.93,8.05-17.97,17.97-17.97s17.98,8.04,17.98,17.97c0,7.44-4.52,13.82-10.96,16.56v24.45h51.25L595.43.12Z"/><rect x="571.17" y="82.41" width="14.03" height=".12"/></symbol></svg>
-<div id="wall" aria-label="Mur de caméras : cliquer-glisser pour explorer, cliquer sur une caméra pour l’ouvrir"></div>
+<div id="wall" aria-label="Mur de caméras : défiler pour explorer, pincer pour zoomer, cliquer sur une caméra pour l’ouvrir"></div>
 
 <div id="boot" role="status" aria-live="polite">
   <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
@@ -238,14 +238,13 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <button class="btn solid" id="random">ALÉATOIRE</button>
       <button class="btn ghost" id="center">RECENTRER</button>
       <button class="btn ghost" id="refresh" title="Chercher à nouveau les directs en cours">ACTUALISER</button>
-      <a class="btn ghost" id="about" href="a-propos.html?v=8">À PROPOS</a>
+      <a class="btn ghost" id="about" href="a-propos.html?v=9">À PROPOS</a>
       <button class="btn ghost" id="keyBtn">CLÉ YOUTUBE</button>
       </div>
     </div>
   </div>
   <div class="bar2" id="bar2">
-    <label for="q">MOT CLÉ</label>
-    <input id="q" type="search" placeholder="ville, thème… puis Entrée" enterkeyhint="search" autocomplete="off">
+    <input id="q" type="search" aria-label="Mot clé" placeholder="ville, thème… puis Entrée" enterkeyhint="search" autocomplete="off">
     <div id="chips" role="group" aria-label="Filtres de directs"></div>
     <span id="count"></span>
     <button class="kwClose" id="kwClose" type="button" aria-label="Masquer les mots-clés" title="Masquer les mots-clés"><svg width="10" height="10" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 1.5 L12.5 12.5 M12.5 1.5 L1.5 12.5" stroke="currentColor" stroke-width="1.6"/></svg></button>
@@ -253,7 +252,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
 </header>
 
 <div id="empty"></div>
-<div id="hint">GLISSER POUR EXPLORER · MOLETTE POUR ZOOMER · CLIQUER POUR OUVRIR</div>
+<div id="hint">DÉFILER POUR EXPLORER · PINCER OU CTRL + MOLETTE POUR ZOOMER · CLIQUER POUR OUVRIR</div>
 <div id="colors" role="group" aria-label="Couleur du site"><button class="sw" id="tBleu" type="button" style="background:#1A6F95" aria-label="Thème bleu" title="Bleu"></button><button class="sw" id="tVert" type="button" style="background:#1E7A52" aria-label="Thème vert" title="Vert"></button></div>
 <div id="zoom" role="group" aria-label="Zoom du mur">
   <button type="button" id="zOut" aria-label="Dézoomer" title="Dézoomer (−)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6 H11" style="stroke:var(--main)" stroke-width="2"/></svg></button>
@@ -1333,14 +1332,14 @@ function openKey() { const d = $('keyDlg'); $('keyIn').value = apiKey; if (!d.op
 
 wall.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  moved = false; drag = { x: e.clientX, y: e.clientY, ox, oy };
+  moved = false; drag = { x: e.clientX, y: e.clientY, ox, oy, pan: e.pointerType !== 'mouse' }; // souris : pas de clic-glissé, on navigue au défilement
   try { wall.setPointerCapture(e.pointerId); } catch (_) {}
 });
 wall.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!moved && Math.abs(dx) + Math.abs(dy) > 4) { moved = true; wall.classList.add('drag'); }
-  if (moved) { const px = ox, py = oy; ox = drag.ox + dx; oy = drag.oy + dy; render(); lensKick(Math.min(0.5, Math.hypot(ox - px, oy - py) / 60)); }
+  if (!moved && Math.abs(dx) + Math.abs(dy) > (drag.pan ? 4 : 8)) { moved = true; if (drag.pan) wall.classList.add('drag'); }
+  if (moved && drag.pan) { const px = ox, py = oy; ox = drag.ox + dx; oy = drag.oy + dy; render(); lensKick(Math.min(0.5, Math.hypot(ox - px, oy - py) / 60)); }
 });
 const endDrag = (e) => {
   if (!drag) return;
@@ -1441,9 +1440,22 @@ function zoomTo(target, ax, ay) {
 wall.addEventListener('wheel', (e) => {
   e.preventDefault(); if (drag) return;
   const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
-  const d = Math.max(-300, Math.min(300, e.deltaY * k));
-  zoomTo(zt * Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY); lensKick(Math.min(0.45, Math.abs(d) / 300));
+  if (e.ctrlKey) { // pincement du pavé tactile, ou Ctrl + molette : zoom
+    const d = Math.max(-300, Math.min(300, e.deltaY * k));
+    zoomTo(zt * Math.exp(-d * 0.012), e.clientX, e.clientY); lensKick(Math.min(0.45, Math.abs(d) / 300)); return;
+  }
+  // Défilement (molette, glissement à deux doigts) : on se déplace dans le mur. Maj + molette : à l'horizontale.
+  let dx = e.deltaX * k, dy = e.deltaY * k;
+  if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+  dx = Math.max(-400, Math.min(400, dx)); dy = Math.max(-400, Math.min(400, dy));
+  ox -= dx; oy -= dy; render(); lensKick(Math.min(0.5, Math.hypot(dx, dy) / 60));
 }, { passive: false });
+{ // Safari (Mac) : le pincement arrive en « gesture » et non en molette + Ctrl
+  let g0 = 0;
+  wall.addEventListener('gesturestart', (e) => { e.preventDefault(); g0 = zt; });
+  wall.addEventListener('gesturechange', (e) => { e.preventDefault(); if (g0) { zoomTo(g0 * e.scale, e.clientX, e.clientY); lensKick(0.3); } });
+  wall.addEventListener('gestureend', (e) => { e.preventDefault(); g0 = 0; });
+}
 $('zIn').addEventListener('click', () => zoomTo(zt * 1.5));
 $('zOut').addEventListener('click', () => zoomTo(zt / 1.5));
 $('zVal').addEventListener('click', () => zoomTo(1));
