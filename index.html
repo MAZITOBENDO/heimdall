@@ -290,6 +290,9 @@ const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /* ---- Recherche : mots-clés en français ou en anglais, sur les directs YouTube ET les caméras publiques ---- */
 // Chaque groupe réunit des mots équivalents (sans accents) : taper l'un trouve les autres.
+// Pas de YouTube : le mur, la recherche et les thèmes n'utilisent que les caméras publiques en vidéo
+// (le lecteur YouTube n'est même pas chargé). Mettre false pour les remettre.
+const NO_YT = true;
 const SYN = [
   'londres london', 'venise venice venezia', 'rome roma', 'florence firenze', 'milan milano', 'naples napoli', 'genes genova genoa', 'turin torino',
   'lisbonne lisbon lisboa', 'seville sevilla', 'barcelone barcelona', 'copenhague copenhagen kobenhavn', 'bruxelles brussels', 'varsovie warsaw warszawa',
@@ -802,13 +805,13 @@ function build() {
     for (const v of mode.vs || []) addVid(v, mode.label, mode.query);
   } else {
     const match = queryMatcher(q), all = !match;
-    const cams = all ? CAMS : CAMS.filter((k) => match(flat(k[0] + ' ' + k[1] + ' ' + k[2] + ' ' + (TAGS[k[2]] || '') + ' ' + (LIVE[k[0]] || ''))));
+    const cams = NO_YT ? [] : all ? CAMS : CAMS.filter((k) => match(flat(k[0] + ' ' + k[1] + ' ' + k[2] + ' ' + (TAGS[k[2]] || '') + ' ' + (LIVE[k[0]] || ''))));
     const jobs = cams.map((k) => { const it = { key: 'c:' + k[0], d: { city: k[0], country: k[1], cat: k[2], off: k[3] }, alts: [], state: 'wait' }; items.push(it); return resolveCity(it, gen); });
     // Puis tous les autres directs déjà trouvés (filtres, recherches) qui ne sont pas encore au mur.
     Promise.allSettled(jobs).then(() => livePool()).then((pool) => {
       if (gen !== buildGen) return;
       let added = 0;
-      for (const v of pool) if (all || match(textOf(v))) if (addVid(v, 'DIRECT')) added++;
+      for (const v of pool) if ((!NO_YT || v.cam) && (all || match(textOf(v)))) if (addVid(v, 'DIRECT')) added++;
       // Un direct YouTube, deux caméras vidéo, etc. : à l'écran, pas plus de directs YouTube que de lecteurs
       // (6), donc aucune case YouTube réduite à son image fixe.
       const yt = items.filter((it) => !it.d.cam), cm = items.filter((it) => it.d.cam);
@@ -1019,6 +1022,14 @@ function applyTheme() {
   $('tBleu').setAttribute('aria-pressed', theme === 'bleu'); $('tVert').setAttribute('aria-pressed', theme === 'vert');
   store.set('heimdall-theme', theme);
 }
+// Thèmes proposés sans YouTube : seulement ceux qui trouvent au moins 6 caméras vidéo.
+let camThemesC = null;
+function camThemes() {
+  if (camThemesC) return camThemesC;
+  if (!shared || !shared.cams) return [];
+  const vids = Object.entries(shared.cams).filter(([, c]) => c.hls || c.mp4).map(([id, c]) => textOf(Object.assign({ id, cam: true }, c)));
+  return (camThemesC = FILTERS.map(([l]) => l).filter((l) => { const m = queryMatcher(l); let k = 0; for (const t of vids) if (m(t) && ++k >= 6) return true; return false; }));
+}
 function chips() {
   const n = norm(q.trim()), box = $('chips'), sx = box.scrollLeft; box.textContent = '';
   const mk = (label, pressed, fn) => {
@@ -1026,7 +1037,8 @@ function chips() {
     b.setAttribute('aria-pressed', pressed); b.addEventListener('click', fn); box.appendChild(b);
   };
   mk('Tout', mode.kind === 'tout' && !n, () => setQ(''));
-  for (const [label, query] of FILTERS) mk(label, mode.kind === 'yt' && mode.label === label, () => searchYT(label, query));
+  if (NO_YT) { for (const label of camThemes()) mk(label, mode.kind === 'tout' && n === norm(label), () => setQ(label)); }
+  else for (const [label, query] of FILTERS) mk(label, mode.kind === 'yt' && mode.label === label, () => searchYT(label, query));
   box.scrollLeft = sx;
   updateCount();
 }
@@ -1037,7 +1049,7 @@ function updateCount() {
     e.textContent = mode.loading ? 'RECHERCHE DES DIRECTS «' + NN + mode.label.toUpperCase() + NN + '» SUR YOUTUBE…' : mode.err ? reasonText(mode.err) : 'AUCUN DIRECT EN COURS POUR «' + NN + mode.label.toUpperCase() + NN + '»';
   } else {
     $('count').textContent = found + (found > 1 ? ' DIRECTS' : ' DIRECT') + (n ? ' · «' + NN + q.toUpperCase() + NN + '»' : ' · TOUT');
-    e.textContent = lastErr && /^(nokey|badkey|quota)$/.test(lastErr.message) && !n ? reasonText(lastErr) : 'AUCUN DIRECT POUR «' + NN + q + NN + '» · ENTRÉE POUR CHERCHER SUR YOUTUBE';
+    e.textContent = lastErr && /^(nokey|badkey|quota)$/.test(lastErr.message) && !n ? reasonText(lastErr) : 'AUCUN DIRECT POUR «' + NN + q + NN + '»' + (NO_YT ? '' : ' · ENTRÉE POUR CHERCHER SUR YOUTUBE');
   }
   e.style.display = found ? 'none' : 'flex';
 }
@@ -1113,7 +1125,7 @@ function openSel(tl) {
 function failInto(msg, d, e) {
   const s = document.createElement('span'); s.textContent = reasonText(e);
   const a = document.createElement('a'); a.href = d.yt ? ytSearchQ(d.query) : ytSearch(d.city); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'voir les directs sur YouTube ↗';
-  msg.append(s, a); msg.style.display = 'flex';
+  if (NO_YT) msg.append(s); else msg.append(s, a); msg.style.display = 'flex';
 }
 function setSound(on) {
   soundOn = on;
@@ -1227,6 +1239,7 @@ $('random').addEventListener('click', () => {
 $('center').addEventListener('click', centerView);
 $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
 $('keyBtn').addEventListener('click', openKey);
+if (NO_YT) $('keyBtn').style.display = 'none';
 $('keyDlg').addEventListener('close', () => {
   if ($('keyDlg').returnValue !== 'ok') return;
   apiKey = $('keyIn').value.trim(); store.set('heimdall-yt-key', apiKey);
@@ -1239,6 +1252,7 @@ $('q').addEventListener('input', (e) => { clearTimeout(qT); const v = e.target.v
 $('q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const v = e.target.value.trim(); if (!v) return;
+  if (NO_YT) { clearTimeout(qT); setQ(v); return; }
   if (list().length && mode.kind === 'tout' && norm(v) !== 'tout') return;
   const f = FILTERS.find(([l]) => norm(l) === norm(v));
   if (f) searchYT(f[0], f[1]); else { searchYT(v, v + ' live cam'); $('q').value = v; }
@@ -1296,11 +1310,11 @@ addEventListener('keydown', (e) => {
 zoomVars(); settleZoom();
 
 // YouTube se prépare dès l'ouverture, en même temps que la liste des directs.
-ytApi();
+if (!NO_YT) ytApi();
 // À l'ouverture : environ 4 × 3 cases, toutes en vidéo.
 // (On peut toujours dézoomer ensuite : les cases en plus montrent alors leur image.)
 wantZ = Math.max(wantZ, zFor(MAX_ON_SCREEN));
-applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; build(); if (!apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
+applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; chips(); build(); if (!NO_YT && !apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
 if (location.protocol === 'file:') showBanner('YouTube refuse de lire ses vidéos dans un fichier ouvert directement depuis l’ordinateur. Mettez cette page en ligne (Netlify Drop, GitHub Pages, votre site) ou servez-la en local avec « python3 -m http.server », puis ouvrez http://localhost:8000.');
 }
 </script>
