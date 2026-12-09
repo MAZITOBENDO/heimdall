@@ -130,7 +130,10 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .figs{display:flex;gap:28px}
 .figs>div{border-top:1px solid #fff;padding-top:6px}
 .figs span{display:block;font-size:10px;letter-spacing:.2em}
-#selTime{font:700 38px/1 var(--f-chif);font-variant-numeric:tabular-nums}
+#selTime{font:700 38px/1 var(--f-chif);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Chaque chiffre dans une case de largeur fixe : l'heure (et ce qui est à côté) ne bouge plus à chaque seconde. */
+#selTime i{display:inline-block;font-style:normal}
+#selTime .dg{width:var(--dg,.8em);text-align:center}
 #selRef{font:28px/38px var(--f-mach)}
 #selMsg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:14px;letter-spacing:.2em;text-align:center}
 #selMsg a{color:#fff;font:13px var(--f-mach);letter-spacing:.04em}
@@ -1047,6 +1050,19 @@ function updateCount() {
   }
   e.style.display = found ? 'none' : 'flex';
 }
+// Horloge de la grande vue : largeur du chiffre le plus large mesurée une fois (remesurée quand les polices arrivent).
+let dgW = 0;
+document.fonts && document.fonts.ready.then(() => { dgW = 0; const el = $('selTime'); if (el) { el.dataset.t = ''; } });
+function fixedClock(el, txt) {
+  if (el.dataset.t === txt) return;
+  if (!dgW) {
+    const m = document.createElement('i'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'; el.appendChild(m);
+    for (const c of '0123456789') { m.textContent = c; dgW = Math.max(dgW, m.getBoundingClientRect().width); }
+    m.remove(); if (dgW) el.style.setProperty('--dg', Math.ceil(dgW) + 'px');
+  }
+  el.dataset.t = txt; el.textContent = '';
+  for (const c of txt) { const sp = document.createElement('i'); if (/\d/.test(c)) sp.className = 'dg'; sp.textContent = c; el.appendChild(sp); }
+}
 function setQ(v) { mode = { kind: 'tout' }; q = v; $('q').value = v; ox = 0; oy = 0; closeSel(); chips(); build(); }
 function searchYT(label, query) {
   const m = { kind: 'yt', label, query, vs: [], loading: true, err: null };
@@ -1191,7 +1207,7 @@ function closeSel() {
 }
 function tick() {
   if (z >= 0.4 && !sel) for (const it of items) if (it.t && inViewT(it.t)) { const c = clock(it.d.off); if (it.t.time.textContent !== c) it.t.time.textContent = c; }
-  if (sel) $('selTime').textContent = clock(sel.off, true);
+  if (sel) fixedClock($('selTime'), clock(sel.off, true));
 }
 function openKey() { const d = $('keyDlg'); $('keyIn').value = apiKey; if (!d.open) d.showModal(); }
 
