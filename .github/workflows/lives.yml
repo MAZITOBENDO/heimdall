@@ -36,5 +36,5 @@ jobs:
           git config user.name "heimdall-robot"
           git config user.email "heimdall-robot@users.noreply.github.com"
           [ -f lives.json ] || exit 0
-          git add lives.json
+          git add lives.json cam-check.json 2>/dev/null || git add lives.json
           git diff --cached --quiet || (git commit -m "Directs mis à jour" && git push)

@@ -12,6 +12,7 @@
 // Lancement : YT_API_KEY=… node tools/update-lives.mjs   (Node 18 ou plus)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 
 const KEY = process.env.YT_API_KEY;
 if (!KEY) { console.error('YT_API_KEY manquante.'); process.exit(1); }
@@ -279,6 +280,51 @@ const CAM_SOURCES = {
 };
 for (const [name, fn] of Object.entries(CAM_SOURCES)) {
   try { sources[name] = await fn(); } catch (e) { sources[name] = 'erreur : ' + String(e.message).slice(0, 120); }
+}
+
+// 5b) Vérifie les images des caméras : on retire celles qui ne répondent pas et les images « hors service »
+// (« Temporarily Unavailable »…), reconnues parce que la même image exacte sort de plusieurs caméras.
+// Chaque caméra est revérifiée toutes les 3 h environ (un tiers par passage), les nouvelles tout de suite.
+// L'état des vérifications est gardé à part (cam-check.json) pour ne pas alourdir lives.json.
+const checkFile = existsSync('cam-check.json') ? JSON.parse(readFileSync('cam-check.json', 'utf8')) : {};
+const camCheck = checkFile.cams || {}, badHash = new Set(checkFile.bad || []);
+{
+  const now = Date.now(), CHECK_EVERY = 3 * 3600e3, all = Object.keys(cams);
+  const todo = all.filter((id) => !camCheck[id] || now - camCheck[id].t > CHECK_EVERY * (0.67 + Math.random() * 0.66));
+  const hashes = {}; let k = 0;
+  const worker = async () => {
+    while (k < todo.length) {
+      const id = todo[k++];
+      let ok = false, h = '';
+      try {
+        const r = await fetch(cams[id].img, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'heimdall-robot (github actions)' } });
+        const ct = r.headers.get('content-type') || '';
+        if (r.ok && !/html|json|text/.test(ct)) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length > 2000) { ok = true; h = createHash('sha1').update(buf).digest('hex').slice(0, 16); (hashes[h] ||= []).push(id); }
+        }
+      } catch (_) {}
+      camCheck[id] = { t: now, ok, h };
+    }
+  };
+  await Promise.all(Array.from({ length: 32 }, worker));
+  for (const [h, g] of Object.entries(hashes)) if (g.length >= 3) badHash.add(h);
+  // Si aucune image d'une source ne répond au robot, c'est le robot qui est bloqué (pas les caméras) : on les garde.
+  const okBy = {};
+  for (const id of all) if (camCheck[id] && camCheck[id].ok) okBy[id.split(':')[0]] = 1;
+  const stat = {};
+  for (const id of all) {
+    const c = camCheck[id], src = id.split(':')[0];
+    const st = (stat[src] ||= { ok: 0, mort: 0, hs: 0 });
+    if (!okBy[src]) { st.ok++; st.nonVérifiable = true; continue; }
+    if (!c || !c.ok) { st.mort++; delete cams[id]; }
+    else if (badHash.has(c.h)) { st.hs++; delete cams[id]; }
+    else st.ok++;
+  }
+  const known = new Set(all);
+  for (const id of Object.keys(camCheck)) if (!known.has(id)) delete camCheck[id];
+  writeFileSync('cam-check.json', JSON.stringify({ cams: camCheck, bad: [...badHash].slice(-500) }) + '\n');
+  sources.verif = { vérifiées: todo.length, ...stat };
 }
 const camIds = Object.keys(cams);
 
