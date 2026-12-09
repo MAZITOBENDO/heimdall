@@ -257,7 +257,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 16, CAM_BUDGET = 36;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 12, CAM_BUDGET = 36;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -430,7 +430,7 @@ function ytApi() {
   });
   return ytReady;
 }
-const queue = []; let slots = 0; const SLOTS = 5;
+const queue = []; let slots = 0; const SLOTS = 3;
 function enqueue(job, first) { if (first) queue.unshift(job); else queue.push(job); pump(); }
 function pump() {
   while (slots < SLOTS && queue.length) {
@@ -745,7 +745,7 @@ function goLive(t) {
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
-    timeout: 10000,
+    timeout: 15000,
     onSlow: () => { t.it.retry = Date.now() + 90000; stopLive(t); if (inViewT(t)) snapTile(t); },
     onPick: (v) => { t.cur = v; taken.add(v.id); },
     onFail: () => { t.live = false; t.kill = null; gone(t.it); }
@@ -975,8 +975,10 @@ function zoomVars(force) {
   $('zOut').disabled = zt <= zMinNow() + 1e-6; $('zIn').disabled = zt >= Math.max(ZMAX, zMinNow() * 2) - 1e-6;
 }
 function settleZoom() {
-  // Taille réelle des lecteurs : YouTube choisit la qualité selon la taille affichée.
-  const q = Math.min(3, Math.max(0.5, Math.round(z * 2) / 2));
+  // Taille réelle des lecteurs : YouTube choisit la qualité selon la taille affichée, et refuse de jouer
+  // dans un lecteur de moins de 200 px. On reste entre ~230 et ~390 px : assez grand pour jouer,
+  // assez petit pour une qualité légère (la case agrandit ensuite l'image).
+  const q = Math.min(1, Math.max(0.6, Math.round(z * 4) / 4));
   if (q !== qCur) { qCur = q; world.style.setProperty('--q', q); world.style.setProperty('--iq', 1 / q); }
   if (userZoomed) { wantZ = z; store.set('heimdall-zoom', +z.toFixed(3)); }
 }
