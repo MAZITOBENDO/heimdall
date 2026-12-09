@@ -316,7 +316,9 @@ const thumbOf = (im) => {
 const byHost = async (ids, urlOf, fn, per = 8) => {
   const groups = {};
   for (const id of ids) { let h = ''; try { h = new URL(urlOf(id)).host; } catch (_) {} (groups[h] ||= []).push(id); }
-  await Promise.all(Object.values(groups).map((g) => { let k = 0; return Promise.all(Array.from({ length: Math.min(per, g.length) }, async () => { while (k < g.length) await fn(g[k++]); })); }));
+  // Serveurs qui refusent quand on va trop vite : un seul téléchargement à la fois, avec une petite pause.
+  const SLOW = { 'weathercam.digitraffic.fi': 2 };
+  await Promise.all(Object.entries(groups).map(([host, g]) => { let k = 0; const slow = SLOW[host]; return Promise.all(Array.from({ length: Math.min(slow || per, g.length) }, async () => { while (k < g.length) { await fn(g[k++]); if (slow) await new Promise((r) => setTimeout(r, 150)); } })); }));
 };
 const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
 {
