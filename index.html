@@ -69,7 +69,7 @@ button,input{font-family:inherit}
 /* Le nom du lieu, l'heure et le point rouge n'apparaissent qu'au survol de la souris, en bloc de couleur et texte blanc
    (sur écran tactile, ils restent affichés). */
 @media (hover:hover){.lbl,.time{opacity:0}.tile:hover .lbl,.tile:hover .time{opacity:1}.dot{visibility:hidden}.tile:hover .dot{visibility:visible}}
-.dot{position:absolute;top:calc(11px * var(--iz,1));right:calc(11px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:100% 0;width:8px;height:8px;border-radius:50%;background:#FF3B1F;box-shadow:0 0 0 1px #fff;animation:blink 1.4s steps(1) infinite}
+.dot{position:absolute;top:calc(11px * var(--iz,1));right:calc(11px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:100% 0;width:8px;height:8px;border-radius:50%;background:#FF3B1F;animation:blink 1.4s steps(1) infinite}
 @keyframes blink{50%{opacity:.15}}
 .time{position:absolute;left:calc(8px * var(--iz,1));bottom:calc(8px * min(1, var(--iz,1)));transform:scale(min(1, var(--iz,1)));transform-origin:0 100%;padding:4px calc(7px - .04em) 4px 7px;background:var(--tc);color:#fff;font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap;text-box:trim-both cap alphabetic}
 .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(8px * var(--iz,1));padding:0 24px;color:#fff;font:500 11px var(--f-etiq);letter-spacing:.2em;text-align:center}
@@ -135,6 +135,13 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .tools .menu .btn+.btn{border-top:1px solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
+/* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
+.kwTab{position:relative;z-index:1;height:35px;margin:0 0 -7px;padding:0 14px 0 calc(14px + .2em);display:flex;align-items:center;gap:8px;background:transparent;color:#fff;border:0;font:700 10px var(--f-etiq-b);letter-spacing:.2em;cursor:pointer}
+.kwTab[aria-expanded="true"]{background:var(--light);color:var(--ink)}
+.kwTab[aria-expanded="true"] svg{transform:rotate(180deg)}
+.kwClose{width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--ink);cursor:pointer;margin-left:4px}
+.kwClose:hover{color:var(--main)}
+header.kwoff .bar2{display:none}
 .tools{gap:8px}
 .sw{width:28px;height:28px;border:1px solid rgba(255,255,255,.5);cursor:pointer}
 .sw[aria-pressed="true"]{border:1px solid #fff}
@@ -227,6 +234,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
     </div>
     <div class="tools">
+      <button class="kwTab" id="kwTab" type="button" aria-expanded="true" aria-controls="bar2">MOTS-CLÉS<svg width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M.5 .5 L4 4 L7.5 .5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
       <button class="burger" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
       <div class="menu" id="menu" hidden>
       <button class="btn solid" id="random">ALÉATOIRE</button>
@@ -242,6 +250,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
     <input id="q" type="search" placeholder="ville, thème… puis Entrée" enterkeyhint="search" autocomplete="off">
     <div id="chips" role="group" aria-label="Filtres de directs"></div>
     <span id="count"></span>
+    <button class="kwClose" id="kwClose" type="button" aria-label="Masquer les mots-clés" title="Masquer les mots-clés"><svg width="10" height="10" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 1.5 L12.5 12.5 M12.5 1.5 L1.5 12.5" stroke="currentColor" stroke-width="1.6"/></svg></button>
   </div>
 </header>
 
@@ -1362,6 +1371,13 @@ $('random').addEventListener('click', () => {
 $('center').addEventListener('click', centerView);
 $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
 $('keyBtn').addEventListener('click', openKey);
+{ // Onglet MOTS-CLÉS : déplie / replie la barre (choix gardé d'une visite à l'autre)
+  const hd = document.querySelector('header'), tab = $('kwTab');
+  const setKw = (open, save) => { hd.classList.toggle('kwoff', !open); tab.setAttribute('aria-expanded', open); if (save) store.set('heimdall-kw', open); hhC = 0; layout(); };
+  if (store.get('heimdall-kw', true) === false) { hd.classList.add('kwoff'); tab.setAttribute('aria-expanded', false); }
+  tab.addEventListener('click', () => setKw(hd.classList.contains('kwoff'), true));
+  $('kwClose').addEventListener('click', () => setKw(false, true));
+}
 { // Menu à trois barres
   const btn = $('menuBtn'), menu = $('menu');
   const setMenu = (open) => { menu.hidden = !open; btn.setAttribute('aria-expanded', open); };
