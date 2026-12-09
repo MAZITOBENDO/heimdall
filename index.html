@@ -29,8 +29,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(-
 button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
 #wall.drag{cursor:grabbing}
-#wall:has(#world.lens){background:var(--ink)}
-#world.lens .tile{transition:width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
+/* Pendant l'effet : fond sombre derrière les cases, et chaque case sur sa propre couche GPU (pas de redessin à chaque image) */
+#wall.lens{background:var(--ink)}
+#wall.lens .tile{will-change:transform;transition:width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 .tile.out{opacity:0}
@@ -116,7 +117,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .brand small{margin-left:8px;font-size:10px;font-weight:500;letter-spacing:.3em}
 .tools{position:relative;display:flex;align-items:center}
 /* Menu à trois barres : les boutons du bandeau se déroulent dessous */
-.burger{width:34px;height:28px;padding:0 6px;display:flex;flex-direction:column;justify-content:center;gap:5px;background:transparent;border:1px solid #fff;cursor:pointer}
+.burger{width:34px;height:28px;padding:0 6px;display:flex;flex-direction:column;justify-content:center;gap:5px;background:transparent;border:0;cursor:pointer}
 .burger span{display:block;height:2px;background:#fff;transition:transform .2s ease,opacity .2s ease}
 .burger[aria-expanded="true"]{background:#fff}
 .burger[aria-expanded="true"] span{background:var(--main)}
@@ -879,7 +880,8 @@ function makeTile(it) {
   el.append(scan, lbl, dot, time);
   let wait = null;
   if (it.state === 'wait') { wait = document.createElement('div'); wait.className = 'veil'; const sp = document.createElement('span'); sp.textContent = 'RECHERCHE DU DIRECT…'; wait.appendChild(sp); el.insertBefore(wait, scan); }
-  return { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, w: W0, live: false, kill: null, snap: null, cur: null };
+  const t = { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, w: W0, live: false, kill: null, snap: null, cur: null, lz: false };
+  el._t = t; return t;
 }
 // Le mur remplit tout l'écran : rangées complètes (les cases d'une rangée plus courte s'élargissent),
 // et on ne peut ni dézoomer au-delà de l'écran ni faire glisser le mur dans le vide.
@@ -986,19 +988,25 @@ function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerH
 let lensS = 0, lensV = 0, lensQ = 0, lensT = 0;
 const lensOff = matchMedia('(prefers-reduced-motion: reduce)');
 function lensKick(a) { if (lensOff.matches || sel) return; lensV = Math.min(1, lensV + a); if (!lensQ) lensQ = requestAnimationFrame(lensStep); }
+let lensOn = false;
 function lensStep(now) {
   lensQ = 0;
   const dt = Math.min(100, lensT ? now - lensT : 16); lensT = now;
   lensS += (lensV - lensS) * (1 - Math.exp(-dt / 70)); lensV *= Math.exp(-dt / 110);
-  const on = lensS > 0.003 || lensV > 0.003; world.classList.toggle('lens', on);
-  const cx = innerWidth / 2, hh = headerH(), cy = (innerHeight + hh) / 2, rx = innerWidth / 2, ry = (innerHeight - hh) / 2;
-  for (const it of items) {
-    const t = it.t; if (!t) continue;
-    if (!on) { t.el.style.transform = 'translate(' + t.x + 'px,' + t.y + 'px)'; continue; }
-    const sx = ox + (t.x + t.w / 2) * z - cx, sy = oy + (t.y + H0 / 2) * z - cy;
+  const on = lensS > 0.003 || lensV > 0.003;
+  if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); }
+  const W1 = innerWidth, hh = headerH(), cx = W1 / 2, cy = (innerHeight + hh) / 2, rx = W1 / 2, ry = (innerHeight - hh) / 2;
+  const tw = W0 * z, th = H0 * z;
+  // Seules les cases présentes dans la page (une centaine) sont touchées, et parmi elles seulement celles à l'écran.
+  for (const el of world.children) {
+    const t = el._t; if (!t) continue;
+    const sx0 = ox + t.x * z, sy0 = oy + t.y * z;
+    const vis = on && sx0 + t.w * z > -40 && sx0 < W1 + 40 && sy0 + th > hh - 40 && sy0 < innerHeight + 40;
+    if (!vis) { if (t.lz) { el.style.transform = 'translate(' + t.x + 'px,' + t.y + 'px)'; t.lz = false; } continue; }
+    const sx = sx0 + t.w * z / 2 - cx, sy = sy0 + th / 2 - cy;
     const nx = sx / rx, ny = sy / ry, r2 = Math.min(2, nx * nx + ny * ny) / 2, k = lensS * r2;
-    const dx = 0.14 * k * sx / z, dy = 0.14 * k * sy / z, f = 1 + 0.46 * k;
-    t.el.style.transform = 'translate(' + (t.x + dx) + 'px,' + (t.y + dy) + 'px) scale(' + f.toFixed(4) + ')';
+    el.style.transform = 'translate3d(' + (t.x + 0.14 * k * sx / z).toFixed(1) + 'px,' + (t.y + 0.14 * k * sy / z).toFixed(1) + 'px,0) scale(' + (1 + 0.46 * k).toFixed(4) + ')';
+    t.lz = true;
   }
   if (on) lensQ = requestAnimationFrame(lensStep); else { lensS = lensV = 0; lensT = 0; }
 }
