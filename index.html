@@ -685,6 +685,20 @@ function camLoad(img, url, alive) {
   };
   if (q.n < 4) go(); else q.w.push(go);
 }
+// Santé des sources vidéo : si les caméras d'un serveur échouent 3 fois sans jamais démarrer dans ce navigateur
+// (serveur bloqué depuis ce pays, trop lent…) alors que le reste fonctionne, on l'écarte 6 h et le mur se refait sans lui.
+const BADHOST_KEY = 'heimdall-badhost', hostStat = {};
+const badHosts = new Set(Object.entries(store.get(BADHOST_KEY, {}) || {}).filter(([, t]) => Date.now() < t).map(([h]) => h));
+const camHost = (c) => { try { return new URL(c.hls || c.mp4 || c.img).host; } catch (_) { return ''; } };
+let anyCamOk = false;
+function hostOk(h) { (hostStat[h] ||= { ok: 0, f: 0 }).ok++; anyCamOk = true; }
+function hostFail(h) {
+  const st = (hostStat[h] ||= { ok: 0, f: 0 }); st.f++;
+  if (st.ok || st.f < 3 || badHosts.has(h) || !(anyCamOk || everPlayed)) return;
+  badHosts.add(h);
+  const m = store.get(BADHOST_KEY, {}) || {}; m[h] = Date.now() + 6 * 3600e3; store.set(BADHOST_KEY, m);
+  if (!sel) setTimeout(build, 300);
+}
 function mountCam(box, cam, opts) {
   let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null, vwd = 0, restarts = 0;
   const veil = document.createElement('div'); veil.className = 'veil';
@@ -693,7 +707,7 @@ function mountCam(box, cam, opts) {
   else if (opts.quiet) veil.classList.add('quiet');
   box.insertBefore(veil, box.firstChild);
   const wrap = document.createElement('div'); wrap.className = 'yt cam'; box.insertBefore(wrap, veil);
-  const reveal = () => { if (shown || killed) return; shown = true; veil.classList.add('off'); if (opts.onPlay) opts.onPlay(); };
+  const reveal = () => { if (shown || killed) return; shown = true; if (video) hostOk(camHost(cam)); veil.classList.add('off'); if (opts.onPlay) opts.onPlay(); };
   const stopVideo = () => { clearTimeout(timer); clearInterval(vwd); if (hls) { try { hls.destroy(); } catch (_) {} hls = null; } if (video) { video.remove(); video = null; } };
   const images = () => {
     stopVideo(); if (killed) return;
@@ -710,13 +724,13 @@ function mountCam(box, cam, opts) {
     next();
   };
   // Au mur, une vidéo qui ne démarre pas cède sa place (pas de repli sur des photos) ; en grand, on montre les photos.
-  const fallback = () => { if (killed) return; if (opts.noImages) { kill(); opts.onFail(); } else images(); };
+  const fallback = () => { if (killed) return; if (!shown) hostFail(camHost(cam)); if (opts.noImages) { kill(); opts.onFail(); } else images(); };
   const videoMode = () => {
     video = document.createElement('video'); video.muted = true; video.autoplay = true; video.playsInline = true; video.setAttribute('playsinline', '');
     wrap.appendChild(video);
     video.addEventListener('playing', reveal, { once: true });
     video.addEventListener('error', fallback, { once: true });
-    timer = setTimeout(() => { if (!shown) fallback(); }, 12000);
+    timer = setTimeout(() => { if (!shown) fallback(); }, opts.noImages ? 8000 : 12000);
     // Chien de garde : image immobile 6 s → voile et relance du flux ; s'il recale, la case est remplacée.
     let lastT = -1, still = 0; const v0 = video;
     vwd = setInterval(() => {
@@ -749,7 +763,7 @@ function addVid(v, cat, query) {
   if (taken.has(v.id) || deadOnes.has(v.id)) return null;
   // Caméras qui ne donnent qu'une photo (New York, Hong Kong, Finlande, une partie de la Californie) : pas sur le mur,
   // elles y ressemblaient à des vidéos figées. Seules les caméras avec un vrai flux vidéo y vont.
-  if (v.cam && !v.hls && !v.mp4) return null;
+  if (v.cam && (!v.hls && !v.mp4 || badHosts.has(camHost(v)))) return null;
   taken.add(v.id);
   if (v.cam) {
     const it = { key: 'v:' + v.id, d: { cam: v, sp: v.sp, city: v.name, country: v.place, cat: cat === 'DIRECT' ? 'CAMÉRA PUBLIQUE · ' + v.src : cat, off: v.tz === undefined ? null : v.tz, query: v.name }, alts: [], state: 'ok' };
