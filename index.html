@@ -17,11 +17,17 @@
 <style>
 :root{
   --main:#1A6F95;--light:#D6EEF7;--ink:#0F3F55;--tc:rgba(26,111,149,.85);
-  --f-etiq:'eurostile','Eurostile','Saira',sans-serif;
+  /* Eurostile installé sur l'ordi : la Bold seulement pour les textes en gras, la Regular pour le reste.
+     Si une graisse manque (par ex. seule la Bold est installée), ces textes passent en Saira au lieu de tout mettre en gras. */
+  --f-etiq:'H Eurostile R','Saira',sans-serif;
+  --f-etiq-b:'H Eurostile B','Saira',sans-serif;
   --f-chif:'microgramma-extended','Microgramma Extd D','Michroma',sans-serif;
   --f-mach:'letter-gothic-std','Letter Gothic Std','IBM Plex Mono',monospace;
 }
 *{box-sizing:border-box}
+@font-face{font-family:'H Eurostile R';src:local('Eurostile'),local('Eurostile Regular'),local('Eurostile-Regular'),local('Eurostile Roman'),local('Eurostile-Roman'),local('Eurostile LT Std'),local('EurostileLTStd'),local('Eurostile Medium'),local('Eurostile-Medium'),local('EuroStyle Normal'),local('EuroStyle')}
+@font-face{font-family:'H Eurostile B';src:local('Eurostile Bold'),local('Eurostile-Bold'),local('EurostileBold'),local('Eurostile LT Std Bold'),local('EurostileLTStd-Bold'),local('EuroStyle Bold'),local('EuroStyle-Bold'),local('Eurostyle Bold')}
+b,strong,.btn,.bar2 label,.chip,#sound,.stamp,.dlg-h{font-family:var(--f-etiq-b)}
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
@@ -69,7 +75,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 /* Écran d'ouverture : cache le démarrage des directs, le mur apparaît d'un coup quand l'écran est plein. */
 #boot{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:var(--main);color:#fff;transition:opacity .7s ease;cursor:pointer}
 #boot.off{opacity:0;pointer-events:none}
-#boot b{font:700 clamp(34px,5vw,64px)/1 var(--f-etiq);font-stretch:112%;letter-spacing:.06em}
+#boot .logo{width:clamp(260px,42vw,560px);height:auto;fill:currentColor}
 #boot .lab{font:500 12px var(--f-etiq);letter-spacing:.3em}
 #boot .track{width:min(360px,70vw);height:3px;background:rgba(255,255,255,.25);overflow:hidden}
 #boot .fill{height:100%;background:#fff;transform:scaleX(0);transform-origin:0 50%;transition:transform .3s ease}
@@ -78,7 +84,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #diag{position:fixed;left:14px;top:120px;z-index:30;margin:0;max-width:min(760px,92vw);padding:12px 14px;background:rgba(10,14,20,.88);color:#cfe;font:12px/1.5 var(--f-mach);white-space:pre-wrap;pointer-events:none}
 .bar1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:6px 14px;background:var(--main);color:#fff;border-bottom:1px solid #fff}
 .brand{display:flex;align-items:center;gap:6px}
-.brand b{font:700 18px var(--f-etiq);letter-spacing:-.01em}
+.brand .logo{height:17px;width:auto;aspect-ratio:827.4/82.53;fill:currentColor;display:block}
 .brand small{margin-left:8px;font-size:10px;font-weight:500;letter-spacing:.3em}
 .tools{display:flex;flex-wrap:wrap;gap:8px}
 .sw{width:28px;height:28px;border:1px solid rgba(255,255,255,.5);cursor:pointer}
@@ -112,7 +118,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #close{pointer-events:auto;width:52px;height:52px;background:#fff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sel .bottom{position:absolute;left:32px;right:32px;bottom:56px;display:flex;flex-direction:column;align-items:stretch;gap:22px;pointer-events:none}
 #sel .bottom>div:first-child{width:100%}
-#selCity{font:700 clamp(32px,4.6vw,68px)/1.05 var(--f-etiq);font-stretch:112%;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#selCity{font:700 clamp(32px,4.6vw,68px)/1.05 var(--f-etiq-b);font-stretch:112%;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* Titre trop long : il défile en boucle (texte doublé), avec un fondu sur les bords. */
 #selCity.mq{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 48px),transparent)}
 #selCity .mqi{display:inline-flex;animation:mq linear infinite 1.2s}
@@ -145,11 +151,11 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="logo" viewBox="0 0 827.4 82.53"><path d="M81.05,0v33.73H23.5V0H0v82.41h23.5v-35.21h57.55v35.21h23.68V0h-23.68Z"/><path d="M141.89,69.44v-23.36h57.91v-11.49h-57.91V13.09h60.87V0h-83.81v82.41h84.37v-12.97h-61.43Z"/><path d="M216.93,0v82.41h23.69V0h-23.69Z"/><path d="M359.93,0l-32.94,61.16h-.74L292.95,0h-38.12v82.41h23.13l-.87-54.28c-.05-2.95,6.07-3.73,7.64-.97l31.53,55.25h21.28l31.04-55.48c1.55-2.76,7.69-2,7.66.95l-.58,54.53h23.12V0h-38.85Z"/><path d="M520.13,34.03v-3.51c0-10.88-3.8-18.68-11.38-23.42-7.59-4.73-19.28-7.1-35.07-7.1h-60.68v82.41h64.76c18.74,0,30.52-3.77,35.34-11.31,4.81-7.53,7.21-16.4,7.21-26.62v-6.92c-.12-1.15-.18-2.33-.18-3.53ZM496.07,45.96c0,6.92-1.26,12.5-3.79,16.74-2.53,4.24-9.96,6.37-22.3,6.37h-33.49V13.59h34.97c6.42,0,11.75.74,16.01,2.22,4.25,1.48,6.81,4.66,7.68,9.52.49,2.63.77,5.31.83,8.03.06,2.72.09,5.44.09,8.15v4.45Z"/><path d="M680.92,68.57c-3.39,0-6.14-1.83-6.14-4.09V0h-24.05v82.41h81.22v-13.84h-51.03Z"/><path d="M776.36,68.57c-3.39,0-6.13-1.83-6.13-4.09V0h-24.06v82.41h81.23v-13.84h-51.04Z"/><polygon points="636.51 82.53 611.9 82.53 611.84 82.41 636.45 82.41 636.51 82.53"/><path d="M595.43.12v-.12h-34.04l-41.08,82.41h50.86v-24.45c-6.44-2.74-10.96-9.12-10.96-16.56,0-9.93,8.05-17.97,17.97-17.97s17.98,8.04,17.98,17.97c0,7.44-4.52,13.82-10.96,16.56v24.45h51.25L595.43.12Z"/><rect x="571.17" y="82.41" width="14.03" height=".12"/></symbol></svg>
 <div id="wall" aria-label="Mur de caméras : cliquer-glisser pour explorer, cliquer sur une caméra pour l’ouvrir"></div>
 
 <div id="boot" role="status" aria-live="polite">
-  <svg width="64" height="64" viewBox="2 2 196 196" aria-hidden="true"><path d="M100 18 L182 162 L18 162 Z" fill="none" stroke="#fff" stroke-width="12"/><circle cx="100" cy="112" r="70" fill="none" stroke="#fff" stroke-width="12"/><path d="M106.6 29.6 L122.5 57.4 M41.6 120.5 L25.8 148.3 M133 162 L165 162" fill="none" style="stroke:var(--main)" stroke-width="22"/></svg>
-  <b>HEIMDALL</b>
+  <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
   <span class="lab">CONNEXION AUX DIRECTS</span>
   <div class="track"><div class="fill" id="bootBar"></div></div>
   <span id="bootN">0</span>
@@ -158,19 +164,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
 <header>
   <div class="bar1">
     <div class="brand">
-      <svg width="34" height="34" viewBox="2 2 196 196" role="img" aria-label="Logo Heimdall">
-        <path d="M100 18 L182 162 L18 162 Z" fill="none" stroke="#fff" stroke-width="12"/>
-        <circle cx="100" cy="112" r="70" fill="none" stroke="#fff" stroke-width="12"/>
-        <path d="M106.6 29.6 L122.5 57.4 M41.6 120.5 L25.8 148.3 M133 162 L165 162" fill="none" style="stroke:var(--main)" stroke-width="22"/>
-        <path d="M106.6 29.6 L122.5 57.4 M41.6 120.5 L25.8 148.3 M133 162 L165 162" fill="none" stroke="#fff" stroke-width="12"/>
-        <path d="M68.2 49.6 A70 70 0 0 1 103.7 42.1 M169.9 116.5 A70 70 0 0 1 158.2 150.8 M65.6 173.0 A70 70 0 0 1 39.7 147.6" fill="none" style="stroke:var(--main)" stroke-width="22"/>
-        <path d="M68.2 49.6 A70 70 0 0 1 103.7 42.1 M169.9 116.5 A70 70 0 0 1 158.2 150.8 M65.6 173.0 A70 70 0 0 1 39.7 147.6" fill="none" stroke="#fff" stroke-width="12"/>
-        <path d="M100 60 L146.8 141 L53.2 141 Z" fill="#fff"/>
-        <path d="M72 116 Q100 90 128 116 Q100 142 72 116 Z" style="fill:var(--main)"/>
-        <circle cx="100" cy="116" r="11" fill="#fff"/>
-        <path d="M94 110 V117 A6 6 0 0 0 106 117 V110" fill="none" style="stroke:var(--main)" stroke-width="3.5"/>
-      </svg>
-      <b>HEIMDALL</b><small>CAMÉRAS EN DIRECT</small>
+      <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg><small>CAMÉRAS EN DIRECT</small>
     </div>
     <div class="tools">
       <button class="sw" id="tBleu" style="background:#1A6F95" aria-label="Thème bleu"></button>
