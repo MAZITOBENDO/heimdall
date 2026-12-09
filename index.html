@@ -686,7 +686,7 @@ function camLoad(img, url, alive) {
   if (q.n < 4) go(); else q.w.push(go);
 }
 function mountCam(box, cam, opts) {
-  let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null;
+  let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null, vwd = 0, restarts = 0;
   const veil = document.createElement('div'); veil.className = 'veil';
   const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA CAMÉRA…'; veil.appendChild(vt);
   if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster; }
@@ -694,7 +694,7 @@ function mountCam(box, cam, opts) {
   box.insertBefore(veil, box.firstChild);
   const wrap = document.createElement('div'); wrap.className = 'yt cam'; box.insertBefore(wrap, veil);
   const reveal = () => { if (shown || killed) return; shown = true; veil.classList.add('off'); if (opts.onPlay) opts.onPlay(); };
-  const stopVideo = () => { clearTimeout(timer); if (hls) { try { hls.destroy(); } catch (_) {} hls = null; } if (video) { video.remove(); video = null; } };
+  const stopVideo = () => { clearTimeout(timer); clearInterval(vwd); if (hls) { try { hls.destroy(); } catch (_) {} hls = null; } if (video) { video.remove(); video = null; } };
   const images = () => {
     stopVideo(); if (killed) return;
     timer = setTimeout(() => { if (!shown && !killed) { kill(); opts.onFail(); } }, 10000);
@@ -709,21 +709,33 @@ function mountCam(box, cam, opts) {
     };
     next();
   };
+  // Au mur, une vidéo qui ne démarre pas cède sa place (pas de repli sur des photos) ; en grand, on montre les photos.
+  const fallback = () => { if (killed) return; if (opts.noImages) { kill(); opts.onFail(); } else images(); };
   const videoMode = () => {
     video = document.createElement('video'); video.muted = true; video.autoplay = true; video.playsInline = true; video.setAttribute('playsinline', '');
     wrap.appendChild(video);
     video.addEventListener('playing', reveal, { once: true });
-    video.addEventListener('error', images, { once: true });
-    timer = setTimeout(() => { if (!shown) images(); }, 12000);
+    video.addEventListener('error', fallback, { once: true });
+    timer = setTimeout(() => { if (!shown) fallback(); }, 12000);
+    // Chien de garde : image immobile 6 s → voile et relance du flux ; s'il recale, la case est remplacée.
+    let lastT = -1, still = 0; const v0 = video;
+    vwd = setInterval(() => {
+      if (killed || video !== v0) return clearInterval(vwd);
+      if (document.hidden || !shown) return;
+      if (v0.currentTime !== lastT) { lastT = v0.currentTime; still = 0; return; }
+      if (++still < 3) return;
+      clearInterval(vwd);
+      if (restarts++ < 1) { shown = false; veil.classList.remove('off'); stopVideo(); videoMode(); } else fallback();
+    }, 2000);
     if (!cam.hls) { video.loop = true; video.src = cam.mp4; video.play().catch(() => {}); }
     else if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = cam.hls; video.play().catch(() => {}); }
     else hlsLib().then((Hls) => {
       if (killed || !video) return;
-      if (!Hls.isSupported()) return images();
+      if (!Hls.isSupported()) return fallback();
       hls = new Hls({ lowLatencyMode: true }); hls.loadSource(cam.hls); hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => video && video.play().catch(() => {}));
-      hls.on(Hls.Events.ERROR, (_, data) => { if (data && data.fatal) images(); });
-    }).catch(images);
+      hls.on(Hls.Events.ERROR, (_, data) => { if (data && data.fatal) fallback(); });
+    }).catch(fallback);
   };
   const kill = () => { killed = true; stopVideo(); wrap.remove(); veil.remove(); };
   if ((cam.hls || cam.mp4) && opts.video) videoMode(); else images();
@@ -735,6 +747,9 @@ let hhC = 0;
 const headerH = () => hhC || (hhC = document.querySelector('header').getBoundingClientRect().height);
 function addVid(v, cat, query) {
   if (taken.has(v.id) || deadOnes.has(v.id)) return null;
+  // Caméras qui ne donnent qu'une photo (New York, Hong Kong, Finlande, une partie de la Californie) : pas sur le mur,
+  // elles y ressemblaient à des vidéos figées. Seules les caméras avec un vrai flux vidéo y vont.
+  if (v.cam && !v.hls && !v.mp4) return null;
   taken.add(v.id);
   if (v.cam) {
     const it = { key: 'v:' + v.id, d: { cam: v, sp: v.sp, city: v.name, country: v.place, cat: cat === 'DIRECT' ? 'CAMÉRA PUBLIQUE · ' + v.src : cat, off: v.tz === undefined ? null : v.tz, query: v.name }, alts: [], state: 'ok' };
@@ -773,6 +788,10 @@ function build() {
       if (gen !== buildGen) return;
       let added = 0;
       for (const v of pool) if (all || match(textOf(v))) if (addVid(v, 'DIRECT')) added++;
+      // Un direct YouTube, une caméra vidéo, etc. : à l'écran, pas plus de directs YouTube que de lecteurs
+      // (6), donc aucune case YouTube réduite à son image fixe.
+      const yt = items.filter((it) => !it.d.cam), cm = items.filter((it) => it.d.cam);
+      if (added && yt.length && cm.length) { items = []; for (let i = 0; i < Math.max(yt.length, cm.length); i++) { if (yt[i]) items.push(yt[i]); if (cm[i]) items.push(cm[i]); } }
       if (added) layout();
     });
   }
@@ -907,7 +926,7 @@ const ytPoster = (v) => 'url("' + snapUrl(v.id) + '"), url("https://i.ytimg.com/
 function goLive(t) {
   const prev = t.snap && t.snap.img.complete && t.snap.img.naturalWidth ? 'url("' + t.snap.img.src + '")' : '';
   unsnap(t); t.live = true;
-  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), poster: prev, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), noImages: true, poster: prev, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
