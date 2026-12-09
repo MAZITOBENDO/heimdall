@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://i.ytimg.com">
 <link rel="preconnect" href="https://www.google.com">
 <link rel="preconnect" href="https://www.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Mono:wght@400;500&family=Saira:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Mono:wght@400;500&family=Saira:wdth,wght@100..125,400..700&display=swap">
 <style>
 :root{
   --main:#1A6F95;--light:#D6EEF7;--ink:#0F3F55;--tc:rgba(26,111,149,.85);
@@ -98,12 +98,13 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #sel .top{position:absolute;top:28px;left:32px;right:32px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;pointer-events:none}
 #sel .top>div{display:flex;flex-direction:column;gap:10px}
 #selNum{font:14px var(--f-mach)}
-.stamp{align-self:flex-start;border:3px solid #fff;background:var(--tc);padding:4px 9px 4px 12px;font-weight:700;font-size:13px;letter-spacing:.22em;transform:rotate(-3deg)}
+.stamp{align-self:flex-start;border:3px solid #fff;background:var(--tc);padding:4px 9px 4px 12px;font-weight:700;font-size:13px;letter-spacing:.22em}
 #close{pointer-events:auto;width:52px;height:52px;background:#fff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
-#sel .bottom{position:absolute;left:32px;right:32px;bottom:72px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:24px;pointer-events:none}
-#selCity{font:700 clamp(40px,7vw,104px)/.95 'neue-haas-grotesk-display','Neue Haas Grotesk Display Pro','Helvetica Neue',Helvetica,Arial,sans-serif;letter-spacing:-.02em;text-transform:uppercase;text-wrap:balance}
-#selMeta{font-size:14px;letter-spacing:.24em;text-transform:uppercase;margin-top:8px}
-#selSrc{margin-top:10px;font:12px var(--f-mach);pointer-events:auto}
+#sel .bottom{position:absolute;left:32px;right:32px;bottom:56px;display:flex;flex-direction:column;align-items:stretch;gap:22px;pointer-events:none}
+#sel .bottom>div:first-child{width:100%}
+#selCity{font:700 clamp(32px,4.6vw,68px)/1.05 var(--f-etiq);font-stretch:112%;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#selMeta{font-size:14px;letter-spacing:.24em;text-transform:uppercase;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#selSrc{margin-top:10px;min-height:16px;font:12px/16px var(--f-mach);pointer-events:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #selSrc a{color:#fff}
 .figs{display:flex;gap:28px}
 .figs>div{border-top:1px solid #fff;padding-top:6px}
@@ -407,6 +408,9 @@ function reasonText(e) {
   if (m === 'none') return 'AUCUN DIRECT EN COURS ICI';
   if (m === 'full') return 'TOUS LES DIRECTS SONT DÉJÀ À L’ÉCRAN';
   if (m === 'api') return 'NOUVEL ESSAI DANS UN INSTANT…';
+  if (m === 'slow') return 'LE DIRECT NE DÉMARRE PAS — CONNEXION TROP LENTE ?';
+  if (/^yt(101|150|153)$/.test(m)) return 'YOUTUBE N’AUTORISE PAS CE DIRECT HORS DE YOUTUBE (' + m.slice(2) + ')';
+  if (/^yt/.test(m)) return 'YOUTUBE REFUSE CE DIRECT (ERREUR ' + m.slice(2) + ')';
   return 'FLUX INDISPONIBLE';
 }
 function noteError(e) {
@@ -447,7 +451,8 @@ const inUse = new Map();
 function mountPlayer(box, vs, opts) {
   let i = 0, player = null, wrap = null, timer = 0, stallT = 0, revealT = 0, kickT = 0, shown = false, killed = false, freeSlot = null;
   const tries = {}, owner = opts.owner || null;
-  const seen = new Set(), list = vs.filter((v) => !deadOnes.has(v.id) && !seen.has(v.id) && seen.add(v.id));
+  const seen = new Set(), list = vs.filter((v) => (opts.force || !deadOnes.has(v.id)) && !seen.has(v.id) && seen.add(v.id));
+  let why = '';
   let cur = null, skipped = false;
   const release = () => { if (owner && cur && inUse.get(cur.id) === owner) inUse.delete(cur.id); cur = null; };
   const veil = document.createElement('div'); veil.className = 'veil';
@@ -465,12 +470,12 @@ function mountPlayer(box, vs, opts) {
     clear(); release(); if (killed || !box.isConnected) return;
     while (i < list.length) {
       const v = list[i++];
-      if (deadOnes.has(v.id)) continue;
+      if (deadOnes.has(v.id) && !opts.force) continue;
       if (owner && inUse.has(v.id)) { skipped = true; continue; }
       cur = v; if (owner) inUse.set(v.id, owner); if (opts.onPick) opts.onPick(v);
       load(v); return;
     }
-    veil.remove(); opts.onFail(skipped ? 'full' : 'none');
+    veil.remove(); opts.onFail(skipped ? 'full' : why || 'none');
   };
   const lost = (v, same) => {
     if (killed) return;
@@ -515,11 +520,11 @@ function mountPlayer(box, vs, opts) {
               lost(v, false);
             }
           },
-          onError: () => { deadOnes.add(v.id); next(); }
+          onError: (e) => { why = 'yt' + (e && e.data); deadOnes.add(v.id); next(); }
         }
       });
       try { player.getIframe().tabIndex = -1; } catch (_) {}
-      timer = setTimeout(() => { if (!shown) { if (opts.onSlow) opts.onSlow(); else next(); } }, opts.timeout || 15000);
+      timer = setTimeout(() => { if (!shown) { why = 'slow'; if (opts.onSlow) opts.onSlow(); else lost(v, true); } }, opts.timeout || 15000);
     }); } }, opts.first);
   };
   next();
@@ -854,7 +859,7 @@ function openSel(tl) {
   closeSel();
   const d = Object.assign({}, tl.d); sel = d;
   $('selNum').textContent = 'CAMÉRA N°' + NB + d.num;
-  $('selCity').textContent = d.city; $('selCity').style.fontSize = d.city.length > 14 ? 'clamp(28px,4.2vw,60px)' : ''; $('selMeta').textContent = d.country + ' · ' + d.cat; $('selRef').textContent = d.num;
+  $('selCity').textContent = d.city; $('selCity').title = d.city; $('selMeta').textContent = d.country + ' · ' + d.cat; $('selRef').textContent = d.num;
   $('selSrc').textContent = ''; const box = $('sel'); box.style.background = d.bg;
   const msg = $('selMsg'); msg.style.display = 'none'; msg.textContent = '';
   soundOn = false; box.classList.add('on'); tick(); stream();
@@ -873,7 +878,7 @@ function openSel(tl) {
   Promise.resolve(cands(tl)).then((vs) => {
     if (sel !== d) return;
     selKill = mountPlayer(box, vs, {
-      first: true, timeout: 8000,
+      first: true, force: true, timeout: 12000,
       poster: (v) => 'url("https://i.ytimg.com/vi/' + v.id + '/maxresdefault_live.jpg"), url("https://i.ytimg.com/vi/' + v.id + '/hqdefault_live.jpg"), ' + ytPoster(v),
       onLost: () => { selPlayer = null; $('sound').classList.remove('show'); },
       onPlay: (v, player) => {
@@ -882,7 +887,7 @@ function openSel(tl) {
         const a = document.createElement('a'); a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id); a.target = '_blank'; a.rel = 'noopener';
         a.textContent = v.channel + ' — ' + v.title; $('selSrc').textContent = ''; $('selSrc').append('Source' + NN + ': ', a);
       },
-      onFail: () => { if (sel !== d) return; msg.textContent = ''; failInto(msg, d, new Error('none')); }
+      onFail: (r) => { if (sel !== d) return; msg.textContent = ''; failInto(msg, d, new Error(r || 'none')); }
     });
   }).catch((e) => {
     if (sel !== d) return; noteError(e); msg.textContent = ''; failInto(msg, d, e);
