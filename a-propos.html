@@ -53,6 +53,8 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
 .osd.br{bottom:clamp(16px,3.4vh,34px);right:clamp(20px,4vw,48px);font-variant-numeric:tabular-nums}
 .osd a{pointer-events:auto;color:#fff;text-decoration:none}
 .osd a:hover{text-decoration:underline}
+a.osd{pointer-events:auto;text-decoration:none}
+a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
 .blink{animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
 /* Lignes de balayage, bande de tracking, grain, vignette et reflet du verre */
 .fx{position:absolute;inset:0;pointer-events:none;z-index:3}
@@ -87,7 +89,6 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
         <section class="ch"><div class="num">[04]</div><div class="vhs"><h2>Mode d'emploi</h2>
           <p>Défiler pour explorer, pincer ou Ctrl + molette pour zoomer, cliquer pour agrandir.</p></div></section>
       </div>
-      <div class="end"><a class="back vhs" href="./">▶ RETOUR AU MUR</a></div>
     </div></div>
   </div>
   <div class="fx"><canvas id="grain" width="320" height="240"></canvas></div>
@@ -96,6 +97,7 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
   <div class="fx vig"></div>
   <div class="fx glass"></div>
   <div class="fx flick"></div>
+  <a class="osd bl" href="./">▶ RETOUR AU MUR</a>
   <div class="osd br" id="ctr">0:00:00</div>
 </div>
 <script>

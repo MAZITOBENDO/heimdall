@@ -25,6 +25,9 @@
 }
 *{box-sizing:border-box}
 b,strong,.btn,.chip,#sound,.stamp,.dlg-h{font-family:var(--f-etiq-b)}
+:root{--hl:1px}
+/* Contours blancs : un seul pixel physique sur les écrans haute définition */
+@media (min-resolution:2dppx){:root{--hl:.5px}}
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:default;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
@@ -41,7 +44,7 @@ button,input{font-family:inherit}
 .tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 .tile.out{opacity:0}
 /* Séparation nette d'un pixel d'écran entre les cases, quel que soit le zoom. */
-.tile::after{content:'';position:absolute;inset:0;border-right:calc(1px * var(--iz,1)) solid #fff;border-bottom:calc(1px * var(--iz,1)) solid #fff;pointer-events:none}
+.tile::after{content:'';position:absolute;inset:0;border-right:calc(var(--hl) * var(--iz,1)) solid #fff;border-bottom:calc(var(--hl) * var(--iz,1)) solid #fff;pointer-events:none}
 .yt{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:inherit;color:#fff;font:500 10px var(--f-etiq);letter-spacing:.24em;text-align:center;transition:opacity .8s ease;pointer-events:none}
 .veil span{display:inline-block;animation:pulse 1.6s ease-in-out infinite}
@@ -79,9 +82,9 @@ button,input{font-family:inherit}
 #wall.small .msg,#wall.small .veil span{display:none}
 #wall.tiny .lbl,#wall.tiny .time,#wall.tiny .dot{display:none}
 /* Couleur du site : deux pastilles discrètes à gauche du zoom */
-#colors{flex:none;height:18px;display:flex;border:1px solid #fff;box-sizing:border-box}
+#colors{flex:none;height:18px;display:flex;border:1px solid var(--main);box-sizing:border-box}
 #colors .sw{width:20px;height:100%;padding:0;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
-#colors .sw+.sw{border-left:1px solid #fff}
+#colors .sw+.sw{border-left:1px solid var(--main)}
 #colors .sw[aria-pressed="true"]::after{content:'';width:4px;height:4px;border-radius:50%;background:#fff}
 #zoom{flex:none;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--main)}
 #zoom button{width:22px;height:16px;padding:0;display:flex;align-items:center;justify-content:center;background:#fff;border:0;cursor:pointer}
@@ -117,7 +120,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #bootN{font:700 22px/1 var(--f-chif);font-variant-numeric:tabular-nums}
 #boot small{font:11px var(--f-mach);opacity:.7}
 #diag{position:fixed;left:14px;top:120px;z-index:30;margin:0;max-width:min(760px,92vw);padding:12px 14px;background:rgba(10,14,20,.88);color:#cfe;font:12px/1.5 var(--f-mach);white-space:pre-wrap;pointer-events:none}
-.bar1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:6px 14px;background:var(--main);color:#fff;border-bottom:1px solid #fff}
+.bar1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:6px 14px;background:var(--main);color:#fff;border-bottom:var(--hl) solid #fff}
 .brand{display:flex;align-items:center;gap:6px}
 .brand .logo{height:17px;width:auto;aspect-ratio:827.4/82.53;fill:currentColor;display:block}
 .brand small{margin-left:8px;font-size:10px;font-weight:500;letter-spacing:.3em}
@@ -130,17 +133,17 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .burger[aria-expanded="true"] span:nth-child(1){transform:translateY(7px) rotate(45deg)}
 .burger[aria-expanded="true"] span:nth-child(2){opacity:0}
 .burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
-.menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;padding:0;background:var(--main);border:1px solid #fff;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;padding:0;background:var(--main);border:var(--hl) solid #fff;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 /* Rubriques du menu : pas de cadres, juste un trait entre chacune */
 .tools .menu .btn{width:auto;height:40px;padding:0 16px 0 calc(16px + .16em);border:0;background:transparent;color:#fff}
-.tools .menu .btn+.btn{border-top:1px solid rgba(255,255,255,.55)}
+.tools .menu .btn+.btn{border-top:var(--hl) solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
 /* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
 .tools{gap:8px}
-.sw{width:28px;height:28px;border:1px solid rgba(255,255,255,.5);cursor:pointer}
-.sw[aria-pressed="true"]{border:1px solid #fff}
-.btn{min-height:28px;padding:0 10px 0 12px;font-weight:700;font-size:11px;letter-spacing:.16em;cursor:pointer;border:1px solid #fff}
+.sw{width:28px;height:28px;border:var(--hl) solid rgba(255,255,255,.5);cursor:pointer}
+.sw[aria-pressed="true"]{border:var(--hl) solid #fff}
+.btn{min-height:28px;padding:0 10px 0 12px;font-weight:700;font-size:11px;letter-spacing:.16em;cursor:pointer;border:var(--hl) solid #fff}
 .btn.solid{background:#fff;color:var(--main);border-color:#fff}
 .btn.ghost{background:transparent;color:#fff}
 a.btn{text-decoration:none}
@@ -151,9 +154,7 @@ a.btn{text-decoration:none}
 /* Mots clés : quatre angles qui encadrent le mot, au lieu d'un rectangle */
 .chip[aria-pressed="true"]{background:var(--main);color:#fff}
 /* Pied de page : aide · mots-clés · couleurs · zoom, sur une ligne de 18 px */
-#foot{position:absolute;left:14px;right:14px;bottom:14px;z-index:4;display:flex;align-items:flex-end;gap:8px;pointer-events:none}
-#foot>*{pointer-events:auto}
-#foot>#hint{pointer-events:none}
+#foot{position:absolute;left:0;right:0;bottom:0;z-index:4;box-sizing:border-box;height:30px;padding:0 14px;display:flex;align-items:center;gap:8px;background:#fff;border-top:var(--hl) solid var(--main)}
 #kw{flex:0 1 auto;min-width:0;margin:0 auto;box-sizing:border-box;height:18px;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--ink)}
 #q{flex:none;box-sizing:border-box;width:150px;height:100%;padding:0 6px;border:0;border-right:1px solid var(--main);background:#fff;font:8px var(--f-mach);letter-spacing:.04em;color:var(--ink);outline:none}
 #q::placeholder{color:var(--ink);opacity:.55}
@@ -165,7 +166,7 @@ a.btn{text-decoration:none}
 .chip[aria-pressed="true"]{background:var(--main);color:#fff}
 #count{flex:none;display:flex;align-items:center;padding:0 6px;border-left:1px solid var(--main);font:8px var(--f-mach);letter-spacing:.04em;white-space:nowrap}
 @media (max-width:900px){#foot>#hint,#kw>#count{display:none}#kw>#q{width:110px}}
-#hint{flex:none;box-sizing:border-box;height:18px;display:flex;align-items:center;padding:0 6px;background:#fff;color:var(--ink);font:8px/1.4 var(--f-mach);letter-spacing:.04em;pointer-events:none}
+#hint{flex:none;box-sizing:border-box;height:18px;display:flex;align-items:center;padding:0;color:var(--ink);font:8px/1.4 var(--f-mach);letter-spacing:.04em;pointer-events:none}
 #banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;max-width:min(640px,calc(100% - 28px));padding:10px 14px;background:#B8322A;color:#fff;font:12px/1.5 var(--f-mach);display:none}
 #empty{position:absolute;top:80px;left:0;right:0;bottom:0;z-index:3;display:none;align-items:center;justify-content:center;padding:24px;background:var(--main);color:#fff;font-size:14px;letter-spacing:.16em;text-align:center;pointer-events:none}
 
@@ -194,7 +195,7 @@ a.btn{text-decoration:none}
 #selSrc{margin-top:10px;min-height:16px;font:12px/16px var(--f-mach);pointer-events:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #selSrc a{color:#fff}
 .figs{display:flex;gap:28px}
-.figs>div{border-top:1px solid #fff;padding-top:6px}
+.figs>div{border-top:var(--hl) solid #fff;padding-top:6px}
 .figs span{display:block;font-size:10px;letter-spacing:.2em}
 #selTime{font:700 38px/1 var(--f-chif);font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Chaque chiffre dans une case de largeur fixe : l'heure (et ce qui est à côté) ne bouge plus à chaque seconde. */
@@ -243,7 +244,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       <button class="btn solid" id="random">ALÉATOIRE</button>
       <button class="btn ghost" id="center">RECENTRER</button>
       <button class="btn ghost" id="refresh" title="Chercher à nouveau les directs en cours">ACTUALISER</button>
-      <a class="btn ghost" id="about" href="a-propos.html?v=9">À PROPOS</a>
+      <a class="btn ghost" id="about" href="a-propos.html?v=10">À PROPOS</a>
       <button class="btn ghost" id="keyBtn">CLÉ YOUTUBE</button>
       </div>
     </div>
@@ -969,10 +970,19 @@ function layout() {
   else if (zt < zm) zt = zm;
   updateCount(); render();
 }
+// Défilement infini : le mur se répète dans toutes les directions. Chaque case se place sur la copie
+// du mur la plus proche du centre de l'écran (le mur est toujours plus grand que l'écran).
+function wrapX(sl) { if (!grid.gw) return sl.x; const c = (innerWidth / 2 - ox) / z; return sl.x + grid.gw * Math.round((c - sl.x - W0 / 2) / grid.gw); }
+function wrapY(sl) { if (!grid.gh) return sl.y; const c = ((innerHeight + headerH()) / 2 - oy) / z; return sl.y + grid.gh * Math.round((c - sl.y - H0 / 2) / grid.gh); }
 function placeTile(t, sl) {
-  t.x = sl.x; t.y = sl.y; t.w = sl.w;
+  const x = wrapX(sl), y = wrapY(sl);
   t.el.style.width = sl.w + 'px'; t.el.style.setProperty('--w', sl.w + 'px'); t.el.style.setProperty('--tw', Math.max(sl.w, 379) + 'px');
-  t.el.style.transform = 'translate(' + sl.x + 'px,' + sl.y + 'px)';
+  // Passage d'une copie du mur à l'autre : la case saute directement, sans glisser à travers l'écran.
+  const kx = grid.gw ? Math.round((x - sl.x) / grid.gw) : 0, ky = grid.gh ? Math.round((y - sl.y) / grid.gh) : 0;
+  const jump = t.kx !== undefined && (kx !== t.kx || ky !== t.ky); t.kx = kx; t.ky = ky;
+  t.x = x; t.y = y; t.w = sl.w;
+  if (jump) { const el = t.el; el.style.transition = 'none'; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ''; })); }
+  t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
 }
 // Seules les cases visibles (et un peu autour) existent dans la page : le mur reste fluide avec des milliers de directs.
 let syncQ = 0;
@@ -982,8 +992,9 @@ function sync() {
   let made = 0, more = false;
   for (const it of items) {
     if (it.state === 'gone' || !it.s) continue;
-    const s = it.s, near = s.x + s.w > wx0 && s.x < wx1 && s.y + H0 > wy0 && s.y < wy1;
-    if (near && !it.t) {
+    const s = it.s, sx = wrapX(s), sy = wrapY(s), near = sx + s.w > wx0 && sx < wx1 && sy + H0 > wy0 && sy < wy1;
+    if (near && it.t) { if (it.t.x !== sx || it.t.y !== sy) placeTile(it.t, s); }
+    else if (near && !it.t) {
       if (made >= 250) { more = true; continue; }
       it.t = makeTile(it); placeTile(it.t, s); world.appendChild(it.t.el); made++;
     } else if (!near && it.t) { dropTile(it.t); it.t = null; }
@@ -1018,6 +1029,7 @@ function gone(it) {
 }
 let goneT = 0, lastMove = 0;
 function clampView() {
+  return; // défilement infini : plus de bord
   if (!grid.gw) return;
   const hh = headerH(), gx0 = ox - grid.gw / 2 * z, gx1 = ox + grid.gw / 2 * z, gy0 = oy - grid.gh / 2 * z, gy1 = oy + grid.gh / 2 * z;
   if (gx1 - gx0 >= innerWidth - 0.5) { if (gx0 > 0) ox -= gx0; else if (gx1 < innerWidth) ox += innerWidth - gx1; } else ox = innerWidth / 2;
