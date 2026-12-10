@@ -1,0 +1,41 @@
+name: Webcams Windy
+
+# Une fois par jour : liste des webcams Windy par thème (windy.json, lu par la page).
+# Se lance aussi tout seul quand son script change, et peut être lancé à la main (onglet Actions).
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/update-windy.mjs', '.github/workflows/windy.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windy
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Lire les webcams Windy
+        run: node tools/update-windy.mjs
+        env:
+          WINDY_API_KEY: ${{ secrets.WINDY_API_KEY }}
+      - name: Publier windy.json
+        run: |
+          git config user.name "heimdall-robot"
+          git config user.email "heimdall-robot@users.noreply.github.com"
+          git add windy.json
+          git diff --cached --quiet && exit 0
+          git commit -qm "Webcams Windy mises à jour"
+          for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q && exit 0; sleep 7; done
+          exit 1

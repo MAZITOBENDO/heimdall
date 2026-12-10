@@ -645,50 +645,6 @@ if (jpeg && total) {
   sprites = { base: repo ? 'https://raw.githubusercontent.com/' + repo + '/sprites/' : 'sprites/', n: sheets, t: order.length, per: PER, w: TW, h: TH, v };
   sources.mosaique = order.length + ' vignettes, ' + sheets + ' planche(s)';
 }
-// 8) Webcams Windy, rangées par thème (plage, port, aéroport, montagne…). Clé gratuite dans le secret
-// WINDY_API_KEY (jamais publiée). Rafraîchies une fois par jour seulement (60 appels environ), écrites à part
-// dans windy.json. On ne garde que ce qui n'expire pas : identifiant, titre, catégories, lieu et liens du lecteur
-// Windy (les liens d'images, eux, expirent au bout de 15 minutes et ne sont pas stockés).
-{
-  const WKEY = process.env.WINDY_API_KEY;
-  const old = existsSync('windy.json') ? JSON.parse(readFileSync('windy.json', 'utf8')) : null;
-  const fresh = old && Date.now() - Date.parse(old.updated) < 20 * 3600e3 && !process.env.WINDY_FORCE;
-  if (!WKEY) sources.windy = 'pas de clé (secret WINDY_API_KEY absent)';
-  else if (fresh) sources.windy = old.list.length + ' webcams (liste du ' + old.updated.slice(0, 10) + ')';
-  else {
-    const CATS = ['beach', 'coast', 'port', 'airport', 'mountain', 'lake', 'river', 'forest', 'city', 'square', 'village', 'landscape', 'meteo', 'observatory', 'sportArea'];
-    const PAGES = 4, byId = new Map(); let calls = 0, err = '', sample = null;
-    const wget = async (params) => {
-      const url = 'https://api.windy.com/webcams/api/v3/webcams?' + new URLSearchParams(params);
-      for (let n = 0; ; n++) {
-        const r = await fetch(url, { headers: { 'x-windy-api-key': WKEY, ...UA }, signal: AbortSignal.timeout(30000) }).catch((e) => ({ ok: false, status: 0, e }));
-        calls++;
-        if (r.ok) return r.json();
-        if (n >= 2 || r.status === 401 || r.status === 403) throw new Error('HTTP ' + r.status);
-        await new Promise((res) => setTimeout(res, 2000 * (n + 1)));
-      }
-    };
-    try {
-      for (const cat of CATS) for (let pg = 0; pg < PAGES; pg++) {
-        const j = await wget({ categories: cat, limit: 50, offset: pg * 50, sortKey: 'popularity', sortDirection: 'desc', include: 'categories,location,player,urls', lang: 'fr' });
-        const list = j.webcams || [];
-        for (const w of list) {
-          if (!sample) sample = w;
-          if (w.status && w.status !== 'active') continue;
-          const L = w.location || {}, P = w.player || {}, U = w.urls || {};
-          byId.set(w.webcamId, { id: w.webcamId, t: w.title, c: (w.categories || []).map((c) => c.id), city: L.city || '', region: L.region || '', country: L.country || '', cc: L.country_code || '',
-            lat: L.latitude, lon: L.longitude, live: P.live || '', day: P.day || '', page: U.detail || '', up: w.lastUpdatedOn || '' });
-        }
-        if (list.length < 50) break;
-        await new Promise((res) => setTimeout(res, 300));
-      }
-    } catch (e) { err = e.message; }
-    if (sample) console.log('Windy, exemple de réponse :', JSON.stringify(sample).slice(0, 1500));
-    const list = [...byId.values()];
-    if (list.length) writeFileSync('windy.json', JSON.stringify({ updated: new Date().toISOString(), list }) + '\n');
-    sources.windy = (list.length ? list.length + ' webcams, dont ' + list.filter((w) => w.live).length + ' avec lecteur direct' : (old ? old.list.length + ' webcams (ancienne liste)' : '0 webcam')) + ' · ' + calls + ' appels' + (err ? ' · erreur : ' + err : '');
-  }
-}
 if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, youtube: Object.keys(outVideos).length, sources, sprites, videos: outVideos, cams, sets, found, extra, meta, channels, handles }) + '\n');
 console.log(`${total} directs différents (${Object.keys(outVideos).length} YouTube, ${camIds.length} caméras publiques ${JSON.stringify(sources)}) · ${searches} recherches · ${crawled} chaînes lues (+${added}) · ${Object.keys(channels).length} chaînes connues · ~${units} unités${notes.length ? ' · ' + notes.join(' · ') : ''}`);
 if (!total && notes.some((n) => !/quota/.test(n))) process.exit(1);

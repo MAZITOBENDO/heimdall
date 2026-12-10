@@ -33,7 +33,6 @@ jobs:
           node tools/update-lives.mjs
         env:
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
-          WINDY_API_KEY: ${{ secrets.WINDY_API_KEY }}
       - name: Publier la mosaïque (branche sprites)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,7 +49,7 @@ jobs:
           git config user.email "heimdall-robot@users.noreply.github.com"
           [ -f lives.json ] || exit 0
           git add lives.json
-          for f in cam-check.json windy.json; do if [ -f "$f" ]; then git add "$f"; fi; done
+          for f in cam-check.json; do if [ -f "$f" ]; then git add "$f"; fi; done
           git diff --cached --quiet && exit 0
           git commit -qm "Directs mis à jour"
           for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q && exit 0; sleep 7; done
