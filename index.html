@@ -15,9 +15,11 @@
 <link rel="preconnect" href="https://www.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Mono:wght@400;500&family=Saira:wdth,wght@100..125,400..700&display=swap">
 <style>
+@font-face{font-family:'Serpentine HD';src:url(fonts/serpentine-bold.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 :root{
   --main:#1A6F95;--light:#D6EEF7;--ink:#0F3F55;--tc:rgba(26,111,149,.85);
   /* Titres et textes : la police du site (Saira), pas l'Eurostile installée sur l'ordi. */
+  --f-titre:'Serpentine HD','Serpentine',var(--f-etiq-b,'Saira'),sans-serif;
   --f-etiq:'Saira',sans-serif;
   --f-etiq-b:'Saira',sans-serif;
   --f-chif:'microgramma-extended','Microgramma Extd D','Michroma',sans-serif;
@@ -185,7 +187,7 @@ a.btn{text-decoration:none}
 #close{pointer-events:auto;width:34px;height:34px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sel .bottom{position:absolute;left:32px;right:32px;bottom:56px;display:flex;flex-direction:column;align-items:stretch;gap:22px;pointer-events:none}
 #sel .bottom>div:first-child{width:100%}
-#selCity{font:700 clamp(32px,4.6vw,68px)/1.05 var(--f-etiq-b);font-stretch:112%;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#selCity{font:700 clamp(30px,4.2vw,62px)/1.1 var(--f-titre);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* Titre trop long : il défile en boucle (texte doublé), avec un fondu sur les bords. */
 #selCity.mq{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
 #selCity .mqi{display:inline-flex;animation:mq linear infinite 1.2s}
@@ -766,6 +768,34 @@ function mountPlayer(box, vs, opts) {
 
 /* ---- Caméras publiques (hors YouTube) : image rafraîchie en continu, ou flux vidéo HLS en grand ---- */
 let hlsP = null;
+// Les serveurs vidéo de Caltrans (Californie) sont deux, chacun avec sa propre numérotation des morceaux
+// (par ex. 22 578 d'un côté, 44 788 de l'autre) : une liste venue de l'un annonce des morceaux absents de l'autre (404).
+// Le lecteur intégré du navigateur s'y perd et s'arrête ; avec hls.js on retente aussitôt, et on écarte une liste
+// dont la numérotation saute (elle vient de l'autre serveur) tant que l'ancien répond.
+const hlsRetry = { maxNumRetry: 8, retryDelayMs: 250, maxRetryDelayMs: 1500, shouldRetry: (c, n) => n < c.maxNumRetry };
+const hlsPolicy = (ttfb) => ({ default: { maxTimeToFirstByteMs: ttfb, maxLoadTimeMs: 20000, timeoutRetry: { maxNumRetry: 3, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: hlsRetry } });
+function stickyLoader(Base) {
+  return class {
+    constructor(conf) { this.conf = conf; this.inner = new Base(conf); this.stats = this.inner.stats; this.context = null; this.seq = -1; this.dead = false; }
+    load(ctx, cfg, cb) {
+      this.context = ctx; let n = 0;
+      const go = () => this.inner.load(ctx, cfg, Object.assign({}, cb, { onSuccess: (resp, stats, c, net) => {
+        const m = typeof resp.data === 'string' && /#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(resp.data), st = ctx.sticky || (ctx.sticky = this.conf.sticky);
+        if (m && st) {
+          const q = +m[1];
+          if (st.seq >= 0 && Math.abs(q - st.seq) > 30 && n++ < 6) { this.inner.destroy(); this.inner = new Base(this.conf); this.stats = this.inner.stats; setTimeout(() => this.dead || go(), 120); return; }
+          st.seq = q;
+        }
+        cb.onSuccess(resp, stats, c, net);
+      } }));
+      go();
+    }
+    abort() { this.inner.abort(); }
+    destroy() { this.dead = true; this.inner.destroy(); }
+    getCacheAge() { return this.inner.getCacheAge ? this.inner.getCacheAge() : null; }
+    getResponseHeader(h) { return this.inner.getResponseHeader ? this.inner.getResponseHeader(h) : null; }
+  };
+}
 const hlsLib = () => hlsP || (hlsP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js'; sc.onload = () => (window.Hls ? res(window.Hls) : rej(new Error('hls'))); sc.onerror = rej; document.head.appendChild(sc); }));
 // Images de caméras : 4 téléchargements au plus par serveur, les plus proches du centre d'abord,
 // sinon un serveur lent (New York…) se noie et aucune image n'arrive.
@@ -848,11 +878,13 @@ function mountCam(box, cam, opts) {
       if (restarts++ < 1) { shown = false; veil.classList.remove('off'); stopVideo(); videoMode(); } else fallback();
     }, 2000);
     if (!cam.hls) { video.loop = true; video.src = cam.mp4; video.play().catch(() => {}); }
-    else if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = cam.hls; video.play().catch(() => {}); }
     else hlsLib().then((Hls) => {
       if (killed || !video) return;
-      if (!Hls.isSupported()) return fallback();
-      hls = new Hls({ lowLatencyMode: true }); hls.loadSource(cam.hls); hls.attachMedia(video);
+      // hls.js partout où le navigateur le permet (Safari et Chrome sur Mac compris) : son lecteur intégré ne sait
+      // pas retenter un morceau manquant. Le lecteur intégré reste pour les iPhone sans hls.js.
+      if (!Hls.isSupported()) { if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = cam.hls; video.play().catch(() => {}); return; } return fallback(); }
+      hls = new Hls({ pLoader: stickyLoader(Hls.DefaultConfig.loader), sticky: { seq: -1 }, fragLoadPolicy: hlsPolicy(10000), playlistLoadPolicy: hlsPolicy(8000), manifestLoadPolicy: hlsPolicy(8000), backBufferLength: 10, maxBufferLength: 20 });
+      hls.loadSource(cam.hls); hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => video && video.play().catch(() => {}));
       hls.on(Hls.Events.ERROR, (_, data) => { if (data && data.fatal) fallback(); });
     }).catch(fallback);

@@ -7,8 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Mono:wght@400;500&family=Saira:wdth,wght@100..125,400..700&display=swap">
 <style>
+@font-face{font-family:'Serpentine HD';src:url(fonts/serpentine-bold.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 :root{
   --main:#1A6F95;
+  --f-titre:'Serpentine HD','Serpentine',var(--f-etiq-b,'Saira'),sans-serif;
   --f-etiq:'Saira',sans-serif;
   --f-chif:'microgramma-extended','Microgramma Extd D','Michroma',sans-serif;
   --f-mach:'letter-gothic-std','Letter Gothic Std','IBM Plex Mono',monospace;
@@ -36,7 +38,7 @@ html,body{margin:0;height:100%;background:#050505;color:#fff;font-family:var(--f
 .ch{margin:0;text-align:center}
 .num{font:400 clamp(15px,2.4vmin,24px)/1 var(--f-chif);color:var(--yel);margin:0 0 8px;
   text-shadow:-2px 0 rgba(255,40,40,.55), 2px 0 rgba(40,200,255,.45), 0 0 10px rgba(244,211,94,.4)}
-h2{margin:0 0 .9vh;font:500 clamp(11px,1.6vmin,15px) var(--f-etiq);letter-spacing:.24em;text-transform:uppercase}
+h2{margin:0 0 .9vh;font:700 clamp(14px,2.1vmin,20px) var(--f-titre);letter-spacing:.08em;text-transform:uppercase}
 p,li{margin:0;font:400 clamp(13px,1.95vmin,18px)/1.3 var(--f-etiq);text-align:center}
 ul{margin:0;padding:0;list-style:none}
 li::before{content:'▶ ';color:var(--yel)}
