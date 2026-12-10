@@ -43,7 +43,7 @@ button,input{font-family:inherit}
 /* Lignes de balayage : une seule trame à l'écran, par-dessus tout le mur (même rendu à tous les zooms, et rien à redessiner par case) */
 #scanOv{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.14) 0 1px,rgba(255,255,255,.03) 1px 2px,transparent 2px) 0 0/100% 3px}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
-.tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
+.tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:opacity .4s ease}
 .tile.out{opacity:0}
 /* Séparation nette d'un pixel d'écran entre les cases, quel que soit le zoom. */
 .tile::after{content:'';position:absolute;inset:0;border-right:calc(var(--hl) * var(--iz,1)) solid #fff;border-bottom:calc(var(--hl) * var(--iz,1)) solid #fff;pointer-events:none}
@@ -801,7 +801,7 @@ function hostJudge(h) {
   if (!st || st.ok || badHosts.has(h) || !(anyCamOk || everPlayed)) return;
   badHosts.add(h);
   const m = store.get(BADHOST_KEY, {}) || {}; m[h] = Date.now() + 6 * 3600e3; store.set(BADHOST_KEY, m);
-  if (!sel) setTimeout(build, 300);
+  // Pas de reconstruction du mur (il sautait) : ses cases gardent leur vignette ; il sera écarté au prochain chargement.
 }
 function mountCam(box, cam, opts) {
   let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null, vwd = 0, restarts = 0;
@@ -983,18 +983,15 @@ function wrapY(sl) { if (!grid.gh) return sl.y; const c = ((innerHeight + header
 function placeTile(t, sl) {
   const x = wrapX(sl), y = wrapY(sl);
   t.el.style.width = sl.w + 'px'; t.el.style.setProperty('--w', sl.w + 'px'); t.el.style.setProperty('--tw', Math.max(sl.w, 379) + 'px');
-  // Passage d'une copie du mur à l'autre : la case saute directement, sans glisser à travers l'écran.
-  const kx = grid.gw ? Math.round((x - sl.x) / grid.gw) : 0, ky = grid.gh ? Math.round((y - sl.y) / grid.gh) : 0;
-  const jump = t.kx !== undefined && (kx !== t.kx || ky !== t.ky); t.kx = kx; t.ky = ky;
   t.x = x; t.y = y; t.w = sl.w;
-  if (jump) { const el = t.el; el.style.transition = 'none'; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ''; })); }
   t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
 }
 // Seules les cases visibles (et un peu autour) existent dans la page : le mur reste fluide avec des milliers de directs.
 let syncQ = 0;
 function sync() {
   syncQ = 0;
-  const m = 160 / z + 200, wx0 = -ox / z - m, wx1 = (innerWidth - ox) / z + m, wy0 = -oy / z - m, wy1 = (innerHeight - oy) / z + m;
+  // Cases préparées loin autour de l'écran (plus d'une demi-largeur d'écran) : en glissant vite, elles sont déjà là.
+  const m = Math.max(160 / z + 200, 0.6 * Math.max(innerWidth, innerHeight) / z), wx0 = -ox / z - m, wx1 = (innerWidth - ox) / z + m, wy0 = -oy / z - m, wy1 = (innerHeight - oy) / z + m;
   let made = 0, more = false;
   for (const it of items) {
     if (it.state === 'gone' || !it.s) continue;
@@ -1096,7 +1093,8 @@ const ytPoster = (v) => 'url("' + snapUrl(v.id) + '"), url("https://i.ytimg.com/
 function goLive(t) {
   const prev = t.snap && t.snap.img.complete && t.snap.img.naturalWidth ? 'url("' + t.snap.img.src + '")' : '';
   unsnap(t); t.live = true;
-  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), noImages: true, poster: prev, frame: t.it.frame, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), noImages: true, poster: prev, frame: t.it.frame, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; t.it.noVid = Date.now() + 15 * 60e3; const c = t.it.frame; if (c && t.it.t === t && c.parentNode !== t.el) t.el.insertBefore(c, t.el.firstChild); } }); return; }
+  // (Vidéo qui ne démarre pas : la case reste à sa place avec sa vignette ; plus aucune case ne bouge sur le mur.)
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
@@ -1113,7 +1111,7 @@ function snapTile(t) {
   if (t.d.cam && !t.d.cam.img) return; // caméra vidéo sans photo : la case garde sa couleur en attendant
   if (t.d.cam) {
     const img = new Image(); img.className = 'snap'; img.alt = ''; img.decoding = 'async';
-    img.onerror = () => gone(t.it);
+    img.onerror = () => unsnap(t);
     t.el.insertBefore(img, t.scan); t.snap = { v: t.d.cam, img }; camLoad(img, camImg(t.d.cam), () => !!(t.snap && t.snap.img === img && img.isConnected)); return;
   }
   const v = t.cur || t.d.vid; if (!v) return;
@@ -1133,7 +1131,7 @@ function stream() {
   // Les lecteurs YouTube vont aux cases les plus visibles (une case entière avant un bout de case au bord).
   const shown = (t) => { const sx = ox + t.x * z, sy = oy + t.y * z, hh = headerH(); return Math.max(0, Math.min(sx + t.w * z, innerWidth) - Math.max(sx, 0)) * Math.max(0, Math.min(sy + H, innerHeight) - Math.max(sy, hh)) / (t.w * z * H); };
   const ytVis = vis.filter((t) => !t.d.cam && !(t.it.retry > now)).map((t) => [t, Math.round(shown(t) * 4)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-  const want = new Set(ytVis.slice(0, ytN).concat(cand.filter((t) => t.d.cam).slice(0, camN)));
+  const want = new Set(ytVis.slice(0, ytN).concat(cand.filter((t) => t.d.cam && !(t.it.noVid > now) && !badHosts.has(camHost(t.d.cam))).slice(0, camN)));
   // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
   for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t) && !onlySprite(t)) snapTile(t); }
   const start = [];
@@ -1159,7 +1157,7 @@ function recolor() {
 }
 // Mosaïque : vignette de chaque direct (planches préparées par le robot), affichée tout de suite sous l'image
 // en direct, et seule quand on dézoome (aucun téléchargement par case : le mur reste fluide).
-const SPRITE_Z = 0.3;
+const SPRITE_Z = 0.3, sheets = []; // planches gardées en mémoire, décodées une fois pour toutes
 const spr = () => (shared && shared.sprites && shared.sprites.n ? shared.sprites : null);
 function spriteBg(el, sp) {
   const S = spr(); if (!S || sp === undefined || sp === null) return;
@@ -1513,7 +1511,7 @@ if (!NO_YT) ytApi();
 // À l'ouverture : environ 4 × 3 cases, toutes en vidéo.
 // (On peut toujours dézoomer ensuite : les cases en plus montrent alors leur image.)
 wantZ = Math.max(wantZ, zFor(START_ON_SCREEN));
-applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) new Image().src = S.base + 's' + k + '.jpg?v=' + S.v; chips(); build(); if (!NO_YT && !apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
+applyTheme(); chips(); bootWatch(); sharedP.then(() => { const S = spr(); if (S) for (let k = 0; k < S.n; k++) { const im = new Image(); im.src = S.base + 's' + k + '.jpg?v=' + S.v; im.decode().catch(() => {}); sheets.push(im); } chips(); build(); if (!NO_YT && !apiKey && !shared) openKey(); }); tick(); setInterval(tick, 200);
 if (location.protocol === 'file:') showBanner('YouTube refuse de lire ses vidéos dans un fichier ouvert directement depuis l’ordinateur. Mettez cette page en ligne (Netlify Drop, GitHub Pages, votre site) ou servez-la en local avec « python3 -m http.server », puis ouvrez http://localhost:8000.');
 }
 </script>
