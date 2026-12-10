@@ -1434,7 +1434,7 @@ function bootWatch() {
   const AE = window.AnalogError;
   const fx = AE && AE.start(el, {
     minGap: 80,
-    params: { Flicker: 0.12 }, // léger scintillement de l'image (réglage Flicker du composant)
+    params: { Strength: 0.3, Bend: 0.25, Rainbow: 0.12, Flicker: 0.08 }, // effet adouci (réglages du composant)
     skip: (n) => n.classList.contains('vfx'),
     background: (ctx, w, h) => {
       const m = getComputedStyle(document.documentElement).getPropertyValue('--main').trim() || '#1A6F95';

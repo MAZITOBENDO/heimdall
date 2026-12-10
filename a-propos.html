@@ -18,12 +18,9 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#050505;color:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased;overflow:hidden}
-/* Le téléviseur : un écran bombé, arrondi, posé dans le noir */
-.tv{position:fixed;inset:clamp(6px,2.2vmin,26px);border-radius:clamp(18px,4vmin,54px)/clamp(16px,3.6vmin,48px);overflow:hidden;
-  background:radial-gradient(ellipse at 50% 45%, color-mix(in srgb,var(--main) 78%,#3a5cff) 0%, color-mix(in srgb,var(--main) 70%,#1b2a9a) 55%, #070b2a 100%);
-  box-shadow:0 0 0 2px #111, 0 0 60px rgba(60,110,255,.25), inset 0 0 120px rgba(0,0,0,.75);
-  animation:power 1.1s cubic-bezier(.2,.7,.2,1) both}
-@keyframes power{0%{transform:scale(1,.004);filter:brightness(6)}45%{transform:scale(1,.004);filter:brightness(6)}70%{transform:scale(1,1.02);filter:brightness(2)}100%{transform:none;filter:none}}
+/* L'écran : plein cadre, comme la page de chargement du mur */
+.tv{position:fixed;inset:0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 45%, color-mix(in srgb,var(--main) 78%,#3a5cff) 0%, color-mix(in srgb,var(--main) 70%,#1b2a9a) 55%, #070b2a 100%)}
 /* Contenu qui défile, avec le léger flou et les franges de couleur d'une cassette */
 .screen{position:absolute;inset:0;overflow:hidden;scrollbar-width:none;animation:jit 6s steps(1) infinite}
 .screen::-webkit-scrollbar{display:none}
@@ -59,27 +56,25 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
 a.osd{pointer-events:auto;text-decoration:none}
 a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
 .blink{animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
-/* Lignes de balayage, bande de tracking, grain, vignette et reflet du verre */
+/* Lignes de balayage, bande de tracking, grain et vignette */
 .fx{position:absolute;inset:0;pointer-events:none;z-index:3}
 .scan{background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
 .track{background:linear-gradient(to bottom,transparent 0,rgba(255,255,255,.07) 40%,rgba(255,255,255,.16) 50%,rgba(255,255,255,.07) 60%,transparent 100%);height:14vh;top:-20vh;bottom:auto;animation:track 7.5s linear infinite}
 @keyframes track{0%{transform:translateY(0)}100%{transform:translateY(140vh)}}
 #grain{width:100%;height:100%;opacity:.08;mix-blend-mode:screen}
 .vig{background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);box-shadow:inset 0 0 40px rgba(0,0,0,.6)}
-.glass{background:linear-gradient(160deg,rgba(255,255,255,.09) 0%,transparent 28%,transparent 75%,rgba(255,255,255,.03) 100%)}
 .flick{background:#fff;opacity:0;animation:flick 4.7s infinite}
 @keyframes flick{0%,100%{opacity:0}48%{opacity:0}49%{opacity:.025}50%{opacity:0}83%{opacity:.018}84%{opacity:0}}
 /* Sur ordinateur, tout tient dans l'écran : si la fenêtre est trop basse, le contenu est réduit (fit() plus bas). */
 .inner{width:100%}
 @media (max-width:600px){.screen{overflow-y:auto}.wrap{height:auto;min-height:100%}.grid{grid-template-columns:1fr;gap:28px}.logo{width:80%}.osd{font-size:13px}.wrap{padding-bottom:90px}.osd.bl,.osd.br{background:rgba(7,11,42,.55);padding:2px 6px}}
-@media (prefers-reduced-motion:reduce){.tv,.screen,.track,.flick,.blink{animation:none}.track{display:none}}
+@media (prefers-reduced-motion:reduce){.screen,.track,.flick,.blink{animation:none}.track{display:none}}
 /* Effet d'écran cathodique (analog-error.js) : quand il tourne, l'écran est redessiné à travers le shader.
    Le contenu d'origine reste en place, invisible mais lisible et cliquable ; les anciens effets CSS du signal s'effacent. */
 .ae-out{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;display:block}
 .ae-on .screen,.ae-on .osd{filter:opacity(0)}
 .ae-on .screen{animation:none}
 .ae-on #grain,.ae-on .scan,.ae-on .track,.ae-on .flick{display:none}
-.ae-on .glass{box-shadow:inset 0 0 120px rgba(0,0,0,.75)}
 </style>
 </head>
 <body>
@@ -105,7 +100,6 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
   <div class="fx scan"></div>
   <div class="fx track"></div>
   <div class="fx vig"></div>
-  <div class="fx glass"></div>
   <div class="fx flick"></div>
   <div class="osd bl" id="ctr">0:00:00</div>
   <a class="osd br" href="./">▶ RETOUR AU MUR</a>
@@ -131,7 +125,7 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
   if (AE) {
     const tv = document.querySelector('.tv');
     AE.start(tv, {
-      params: { Flicker: 0.12 }, // léger scintillement de l'image (réglage Flicker du composant)
+      params: { Strength: 0.3, Bend: 0.25, Rainbow: 0.12, Flicker: 0.08 }, // effet adouci (réglages du composant)
       skip: (n) => n.classList.contains('fx'),
       background: (ctx, w, h) => {
         const m = getComputedStyle(document.documentElement).getPropertyValue('--main').trim() || '#1A6F95';
