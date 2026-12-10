@@ -72,7 +72,7 @@ button,input{font-family:inherit}
 @media (hover:hover){.lbl,.time{opacity:0}.tile:hover .lbl,.tile:hover .time{opacity:1}.dot{visibility:hidden}.tile:hover .dot{visibility:visible}}
 .dot{position:absolute;top:calc(11px * var(--iz,1));right:calc(11px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:100% 0;width:8px;height:8px;border-radius:50%;background:#FF3B1F;animation:blink 1.4s steps(1) infinite}
 @keyframes blink{50%{opacity:.15}}
-.time{position:absolute;left:calc(8px * var(--iz,1));bottom:calc(8px * min(1, var(--iz,1)));transform:scale(min(1, var(--iz,1)));transform-origin:0 100%;padding:4px calc(7px - .04em) 4px 7px;background:var(--tc);color:#fff;font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap;text-box:trim-both cap alphabetic}
+.time{position:absolute;left:calc(8px * var(--iz,1));bottom:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 100%;padding:4px calc(7px - .04em) 4px 7px;background:var(--tc);color:#fff;font:700 11px/1 var(--f-chif);letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap;text-box:trim-both cap alphabetic}
 .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(8px * var(--iz,1));padding:0 24px;color:#fff;font:500 11px var(--f-etiq);letter-spacing:.2em;text-align:center}
 .msg>*{transform:scale(var(--iz,1));max-width:calc(var(--w,379px) * var(--z,1) - 28px);text-wrap:balance}
 .msg a{color:#fff;font:11px var(--f-mach);letter-spacing:.04em}
@@ -345,7 +345,7 @@ const shortTitle = (t) => {
   return x.length > 34 ? x.slice(0, 33).trim() + '…' : x;
 };
 let mode = { kind: 'tout' };
-const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 6, CAM_BUDGET = 64;
+const W0 = 380, H0 = 216, ZMIN = 0.12, ZMAX = 3, BUDGET = 6, CAM_BUDGET = 100;
 let W = W0, H = H0, z = 1;
 const TTL = 7 * 24 * 3600 * 1000, VERIFY = 30 * 60 * 1000, EMPTY_TTL = 6 * 3600 * 1000, NN = ' ', NB = ' ';
 const $ = (id) => document.getElementById(id);
@@ -927,8 +927,8 @@ function zFor(n) { let lo = 0.05, hi = 6; for (let i = 0; i < 40; i++) { const m
 // 16 cases au plus, même entamées (environ 4 × 3) : YouTube ne tient pas plus de 6 directs à la fois
 // (sa propre vue multiple s'arrête à 4) ; avec 2 caméras vidéo pour 1 direct YouTube, ils jouent tous.
 // Sans YouTube, les caméras publiques tiennent davantage : on démarre à 36 cases (environ 6 × 5 entières)
-// et on peut dézoomer à la main jusqu'à 64 (environ 8 × 6 entières).
-const MAX_ON_SCREEN = NO_YT ? 64 : 16, START_ON_SCREEN = NO_YT ? 36 : 16;
+// et on peut dézoomer à la main jusqu'à 100 (environ 9 × 9 entières).
+const MAX_ON_SCREEN = NO_YT ? 100 : 16, START_ON_SCREEN = NO_YT ? 36 : 16;
 function zMinNow() {
   const live = zFor(MAX_ON_SCREEN);
   if (!grid.gw) return live;
