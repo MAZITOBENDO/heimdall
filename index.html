@@ -39,8 +39,8 @@ button,input{font-family:inherit}
 /* Pendant l'effet : fond sombre derrière le mur qui recule, le mur sur une seule couche GPU */
 #wall.lens{background:var(--ink)}
 #wall.lens #world{will-change:transform}
-#edgeBlur{position:absolute;inset:0;z-index:2;pointer-events:none;display:none;opacity:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  -webkit-mask-image:radial-gradient(ellipse 70% 72% at 50% 52%,transparent 62%,#000 100%);mask-image:radial-gradient(ellipse 70% 72% at 50% 52%,transparent 62%,#000 100%)}
+#wall.lens .tile{will-change:transform}
+#edgeBlur{position:absolute;inset:0;z-index:2;pointer-events:none;display:none;opacity:0;background:radial-gradient(ellipse 72% 74% at 50% 52%,transparent 58%,rgba(6,10,16,.42) 100%)}
 #wall.lens #edgeBlur{display:block}
 /* Lignes de balayage : une seule trame à l'écran, par-dessus tout le mur (même rendu à tous les zooms, et rien à redessiner par case) */
 #scanOv{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.14) 0 1px,rgba(255,255,255,.03) 1px 2px,transparent 2px) 0 0/100% 3px}
@@ -142,6 +142,22 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .tools .menu .btn+.btn{border-top:var(--hl) solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
+/* Ouverture du menu, façon écran tête haute : le panneau se déplie sous une ligne de balayage lumineuse,
+   chaque rubrique arrive à son tour avec un léger décalage de couleurs (signal) pendant que ses lettres se décodent.
+   Uniquement transform / opacity / clip-path : la carte graphique s'en charge. */
+.menu.mn-in{animation:mnIn .46s cubic-bezier(.16,.9,.24,1) both}
+.menu.mn-out{animation:mnOut .2s cubic-bezier(.5,0,.9,.4) both;pointer-events:none}
+@keyframes mnIn{0%{clip-path:inset(0 0 100% 0);opacity:.4}12%{opacity:1}100%{clip-path:inset(0 0 0 0);opacity:1}}
+@keyframes mnOut{0%{clip-path:inset(0 0 0 0);opacity:1}100%{clip-path:inset(0 0 100% 0);opacity:.2}}
+.menu::after{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:#fff;box-shadow:0 0 6px #fff,0 0 16px rgba(140,225,255,.9),0 0 34px rgba(140,225,255,.5);opacity:0;pointer-events:none}
+.menu.mn-in::after{animation:mnScan .46s cubic-bezier(.16,.9,.24,1) both}
+.menu.mn-out::after{animation:mnScan .2s cubic-bezier(.5,0,.9,.4) reverse both}
+@keyframes mnScan{0%{top:0;opacity:1}80%{opacity:1}100%{top:calc(100% - 2px);opacity:0}}
+.menu.mn-in .btn{animation:mnItem .42s steps(1,end) both,mnSlide .42s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(70ms + var(--i,0) * 55ms)}
+@keyframes mnSlide{0%{transform:translateX(16px)}100%{transform:none}}
+@keyframes mnItem{0%{opacity:0}20%{opacity:1;text-shadow:-3px 0 rgba(255,40,90,.9),3px 0 rgba(60,220,255,.9)}35%{opacity:.35;text-shadow:2px 0 rgba(255,40,90,.8),-2px 0 rgba(60,220,255,.8)}50%{opacity:1;text-shadow:-1px 0 rgba(255,40,90,.6),1px 0 rgba(60,220,255,.6)}70%,100%{opacity:1;text-shadow:none}}
+.burger span{transition:transform .32s cubic-bezier(.2,.9,.25,1.25),opacity .2s ease}
+@media (prefers-reduced-motion:reduce){.menu.mn-in,.menu.mn-out,.menu.mn-in::after,.menu.mn-out::after,.menu.mn-in .btn{animation:none}}
 /* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
 .tools{gap:8px}
 .sw{width:28px;height:28px;border:var(--hl) solid rgba(255,255,255,.5);cursor:pointer}
@@ -428,28 +444,12 @@ let apiError = '';
 const tiles = new Map();
 const wall = $('wall');
 const world = document.createElement('div'); world.id = 'world'; wall.appendChild(world);
-// Courbure de tout le mur pendant les déplacements : un seul filtre de déformation (carte calculée une fois),
-// appliqué à l'écran entier seulement pendant le mouvement. Si l'ordinateur ne suit pas, il se coupe tout seul.
-const lensSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-lensSvg.setAttribute('width', '0'); lensSvg.setAttribute('height', '0'); lensSvg.setAttribute('aria-hidden', 'true'); lensSvg.style.position = 'absolute';
-lensSvg.innerHTML = '<filter id="wallLens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="wallLensMap" x="0" y="0" preserveAspectRatio="none" result="m"/><feDisplacementMap id="wallLensD" in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>';
-document.body.appendChild(lensSvg);
-const lensMap = lensSvg.querySelector('#wallLensMap'), lensD = lensSvg.querySelector('#wallLensD');
-// Courbure (filtre SVG) + recul + flou des bords. Si la machine peine, la courbure se coupe d'abord, puis le flou.
-let lensWarp = (() => { try { return sessionStorage.getItem('heimdall-nowarp') !== '1'; } catch (_) { return true; } })(), lensBlur = (() => { try { return sessionStorage.getItem('heimdall-noblur') !== '1'; } catch (_) { return true; } })();
-(() => { // carte de déformation : les bords vont chercher l'image plus près du centre (fisheye inversé, bords bombés)
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N), d = im.data;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const nx = (x + 0.5) / N * 2 - 1, ny = (y + 0.5) / N * 2 - 1, r2 = (nx * nx + ny * ny) / 2, i = (y * N + x) * 4;
-    d[i] = 128 - 127 * nx * r2; d[i + 1] = 128 - 127 * ny * r2; d[i + 2] = 128; d[i + 3] = 255;
-  }
-  g.putImageData(im, 0, 0); lensMap.setAttribute('href', c.toDataURL());
-})();
-const lensSize = () => { lensMap.setAttribute('width', innerWidth); lensMap.setAttribute('height', innerHeight); };
-lensSize(); addEventListener('resize', lensSize);
-// Flou des bords pendant les déplacements : une seule couche par-dessus le mur, masquée au centre.
+// Effet fisheye pendant les déplacements : chaque case est déplacée, agrandie et un peu inclinée vers les bords
+// (bords bombés), calcul fait pour que les cases restent jointives. Seulement des « transform » : la carte graphique
+// le fait sans redessiner les vidéos, donc plus besoin de garde-fou qui le coupait quand la machine peinait.
+try { sessionStorage.removeItem('heimdall-nowarp'); sessionStorage.removeItem('heimdall-noblur'); } catch (_) {}
+// Bords assombris pendant les déplacements (une couche fixe dont seule l'opacité change).
 const edgeBlur = document.createElement('div'); edgeBlur.id = 'edgeBlur'; wall.appendChild(edgeBlur);
-if (!lensBlur) edgeBlur.style.display = 'none';
 const scanOv = document.createElement('div'); scanOv.id = 'scanOv'; wall.appendChild(scanOv);
 
 /* Une case = un direct qui tourne. Pas de case vide, pas de doublon. */
@@ -961,7 +961,8 @@ function makeTile(it) {
   el.append(scan, lbl, dot, time);
   let wait = null;
   if (it.state === 'wait') { wait = document.createElement('div'); wait.className = 'veil'; const sp = document.createElement('span'); sp.textContent = 'RECHERCHE DU DIRECT…'; wait.appendChild(sp); el.insertBefore(wait, scan); }
-  return { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, w: W0, live: false, kill: null, snap: null, cur: null };
+  const t = { el, it, d: it.d, time, lbl, scan, wait, x: 0, y: 0, w: W0, live: false, kill: null, snap: null, cur: null }; el.__t = t;
+  return t;
 }
 // Le mur remplit tout l'écran : rangées complètes (les cases d'une rangée plus courte s'élargissent),
 // et on ne peut ni dézoomer au-delà de l'écran ni faire glisser le mur dans le vide.
@@ -980,6 +981,8 @@ function zMinNow() {
   return Math.max(live, innerWidth / grid.gw, (innerHeight - headerH()) / grid.gh);
 }
 function layout() {
+  // Copies (voir plus bas) retirées puis refaites : elles suivent toujours la liste et la taille de l'écran.
+  if (items.some((it) => it.clone)) { for (const it of items) if (it.clone && it.t) { dropTile(it.t); it.t = null; } items = items.filter((it) => !it.clone); }
   const vis = list(), n = vis.length, hh = headerH(), aspect = innerWidth / Math.max(200, innerHeight - hh);
   // Grille régulière : toutes les cases ont exactement la même taille. Les quelques directs en trop pour faire
   // un rectangle plein restent en réserve : ils remplacent aussitôt un direct qui s'arrête.
@@ -989,6 +992,27 @@ function layout() {
     const sc = Math.abs(Math.log((c * W0) / (r * H0) / aspect)) + (4 * (n - c * r)) / n;
     if (sc < best) { best = sc; rows = r; cols = c; }
   }
+  // Peu de caméras (aéroport, ponts…) : le mur doit tout de même couvrir l'écran au plus petit zoom, plus une case
+  // de marge de chaque côté, sinon le fond apparaît sur les côtés. Les cases manquantes reprennent les mêmes caméras.
+  const zLo = zFor(MAX_ON_SCREEN), minC = Math.ceil(innerWidth / (W0 * zLo)) + 2, minR = Math.ceil((innerHeight - hh) / (H0 * zLo)) + 2;
+  // Disposition en quinconce : case (colonne c, rangée r) = caméra (c + r × pas) modulo n, donc jamais deux fois la même
+  // caméra côte à côte (ni en haut, ni en bas, ni d'un bord du mur à l'autre quand il se répète).
+  let pat = null;
+  if (n && (cols < minC || rows < minR)) {
+    cols = Math.max(cols, minC); rows = Math.max(rows, minR);
+    if (n <= 16) { cols = Math.ceil(cols / n) * n; rows = Math.ceil(rows / n) * n; }
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    // Pas premier avec n (motif qui ne se répète qu'au bout de n rangées), vers 0,38 × n (nombre d'or).
+    // (Pour 4 ou 6 caméras, aucun pas ne convient sur les diagonales : on garde le plus proche, premier avec n.)
+    const ok = (v, strict) => gcd(v, n) === 1 && (!strict || (v + 1) % n !== 0 && v % n !== 1), aim = Math.max(1, Math.round(n * 0.382));
+    let st = 1; for (const strict of [true, false]) { let b = 0; for (let v = 1; v < n; v++) if (ok(v, strict) && (!b || Math.abs(v - aim) < Math.abs(b - aim))) b = v; if (b) { st = b; break; } }
+    const seen = new Set(); pat = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const k = (c + r * st) % n, src = vis[k];
+      if (!seen.has(k)) { seen.add(k); pat.push(src); continue; }
+      const cl = { key: src.key + '#' + (r * cols + c), d: src.d, alts: [], state: 'ok', clone: src }; items.push(cl); pat.push(cl);
+    }
+  }
   const GW = cols * W0, GH = rows * H0;
   grid = n ? { gw: GW, gh: GH } : { gw: 0, gh: 0 };
   const slots = [];
@@ -997,8 +1021,8 @@ function layout() {
     for (let i = 0; i < cols; i++) { const x = Math.round(-GW / 2 + i * W0), cx = x + W0 / 2, cy = y + H0 / 2; slots.push({ x, y, w: W0, d: Math.hypot(cx, cy * 1.15), a: Math.atan2(cy, cx) }); }
   }
   // Les premières cases (villes, directs les plus regardés) au centre, les suivantes autour.
-  slots.sort((p1, p2) => p1.d - p2.d || p1.a - p2.a);
-  vis.forEach((it, k) => {
+  if (!pat) slots.sort((p1, p2) => p1.d - p2.d || p1.a - p2.a);
+  (pat || vis).forEach((it, k) => {
     it.s = slots[k] || null;
     if (it.t) { if (it.s) placeTile(it.t, it.s); else { dropTile(it.t); it.t = null; } }
   });
@@ -1016,7 +1040,23 @@ function placeTile(t, sl) {
   const x = wrapX(sl), y = wrapY(sl);
   t.el.style.width = sl.w + 'px'; t.el.style.setProperty('--w', sl.w + 'px'); t.el.style.setProperty('--tw', Math.max(sl.w, 379) + 'px');
   t.x = x; t.y = y; t.w = sl.w;
-  t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  t.bent = !!lensK; t.el.style.transform = tileXf(t);
+}
+let lensK = 0;
+function tileXf(t) {
+  if (!lensK) return 'translate(' + t.x + 'px,' + t.y + 'px)';
+  // Centre de la case à l'écran, ramené entre -1 et 1 ; image de p : p × (1 + k·r²), r² = (nx² + ny²) / 2.
+  const hb = headerH(), hw = innerWidth / 2, hh = (innerHeight - hb) / 2;
+  const nx = (ox + (t.x + t.w / 2) * z - hw) / hw, ny = (oy + (t.y + H0 / 2) * z - hb - hh) / hh, k = lensK, m = k * (nx * nx + ny * ny) / 2;
+  const a = 1.006 + k * (3 * nx * nx + ny * ny) / 2, d = 1.006 + k * (nx * nx + 3 * ny * ny) / 2, sh = k * nx * ny;
+  return 'matrix(' + a.toFixed(4) + ',' + (sh * hh / hw).toFixed(4) + ',' + (sh * hw / hh).toFixed(4) + ',' + d.toFixed(4) + ',' + (t.x + nx * m * hw / z).toFixed(1) + ',' + (t.y + ny * m * hh / z).toFixed(1) + ')';
+}
+// Seules les cases à l'écran sont déformées (les autres, préparées autour, gardent leur place simple) : environ
+// 4 fois moins de cases à recalculer à chaque image. Celles qui sortent de l'écran sont remises à plat une fois.
+function bulge() {
+  for (const el of world.children) { const t = el.__t; if (!t) continue;
+    const v = lensK && inViewT(t, 40);
+    if (v) { el.style.transform = tileXf(t); t.bent = true; } else if (t.bent) { t.bent = false; el.style.transform = 'translate(' + t.x + 'px,' + t.y + 'px)'; } }
 }
 // Seules les cases visibles (et un peu autour) existent dans la page : le mur reste fluide avec des milliers de directs.
 let syncQ = 0;
@@ -1089,19 +1129,17 @@ function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerH
 let lensS = 0, lensV = 0, lensQ = 0, lensT = 0, lensF = 1, lensOn = false;
 const lensOff = matchMedia('(prefers-reduced-motion: reduce)');
 function lensKick(a) { if (lensOff.matches || sel) return; lensV = Math.min(1, lensV + a); if (!lensQ) lensQ = requestAnimationFrame(lensStep); }
-let lensSlow = 0;
 function lensStep(now) {
   lensQ = 0;
-  const raw = lensT ? now - lensT : 16, dt = Math.min(100, raw); lensT = now;
+  const dt = lensT ? Math.min(100, now - lensT) : 16; lensT = now;
   lensS += (lensV - lensS) * (1 - Math.exp(-dt / 90)); lensV *= Math.exp(-dt / 120);
-  const on = lensS > 0.003 || lensV > 0.003;
-  if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); wall.style.filter = on && lensWarp ? 'url(#wallLens)' : ''; lensSlow = 0; }
-  // Garde-fou : images trop lentes → on coupe la courbure pour la session, puis le flou si ça ne suffit pas.
-  if (on && (lensWarp || lensBlur) && raw > 0) { lensSlow = raw > 28 ? lensSlow + 1 : Math.max(0, lensSlow - 1); if (lensSlow > 6 && lensWarp) { lensWarp = false; lensSlow = 0; wall.style.filter = ''; try { sessionStorage.setItem('heimdall-nowarp', '1'); } catch (_) {} } else if (lensSlow > 6) { lensBlur = false; edgeBlur.style.display = 'none'; try { sessionStorage.setItem('heimdall-noblur', '1'); } catch (_) {} } }
-  if (lensWarp) lensD.setAttribute('scale', on ? (lensS * Math.min(innerWidth, 1600) * 0.11).toFixed(1) : '0');
+  // Effet arrêté dès qu'il devient imperceptible (pas de calcul pour rien après le mouvement).
+  const on = lensS > 0.02 || lensV > 0.02;
+  if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); }
+  lensK = on ? 0.11 * lensS : 0;
   lensF = on ? 1 - 0.03 * lensS : 1;
-  edgeBlur.style.opacity = on && lensBlur ? Math.min(1, lensS * 2).toFixed(3) : '0';
-  place();
+  edgeBlur.style.opacity = on ? Math.min(1, lensS * 2).toFixed(3) : '0';
+  place(); bulge();
   if (on) lensQ = requestAnimationFrame(lensStep); else { lensS = lensV = 0; lensT = 0; }
 }
 function place() {
@@ -1229,7 +1267,7 @@ function chips() {
   updateCount();
 }
 function updateCount() {
-  const n = norm(q.trim()), found = list().length, e = $('empty');
+  const n = norm(q.trim()), found = list().filter((it) => !it.clone).length, e = $('empty');
   if (mode.kind === 'yt') {
     $('count').textContent = mode.loading ? 'RECHERCHE…' : found + (found > 1 ? ' DIRECTS' : ' DIRECT') + ' · «' + NN + mode.label.toUpperCase() + NN + '»';
     e.textContent = mode.loading ? 'RECHERCHE DES DIRECTS «' + NN + mode.label.toUpperCase() + NN + '» SUR YOUTUBE…' : mode.err ? reasonText(mode.err) : 'AUCUN DIRECT EN COURS POUR «' + NN + mode.label.toUpperCase() + NN + '»';
@@ -1447,11 +1485,34 @@ $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache
 $('keyBtn').addEventListener('click', openKey);
 { // Menu à trois barres
   const btn = $('menuBtn'), menu = $('menu');
-  const setMenu = (open) => { menu.hidden = !open; btn.setAttribute('aria-expanded', open); };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menu.hidden); });
+  const still = matchMedia('(prefers-reduced-motion: reduce)'), GL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#/<>*+=';
+  let open = false, outT = 0;
+  // Lettres qui se « décodent » de gauche à droite (largeur du menu figée pour qu'il ne tremble pas).
+  const decode = () => {
+    menu.style.minWidth = ''; const w = menu.offsetWidth; menu.style.minWidth = w + 'px';
+    [...menu.querySelectorAll('.btn')].filter((b) => b.offsetParent).forEach((b, i) => {
+      const txt = b.dataset.t || (b.dataset.t = b.textContent), t0 = performance.now() + 70 + i * 55, dur = 300;
+      b.style.setProperty('--i', i);
+      const step = (now) => {
+        const k = (now - t0) / dur;
+        if (!open || k >= 1) { b.textContent = txt; return; }
+        let out = ''; for (let j = 0; j < txt.length; j++) out += txt[j] === ' ' || (k > 0 && k * txt.length > j) ? txt[j] : GL[(Math.random() * GL.length) | 0];
+        b.textContent = out; requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  };
+  const setMenu = (o) => {
+    if (o === open) return; open = o; btn.setAttribute('aria-expanded', o);
+    clearTimeout(outT); menu.classList.remove('mn-in', 'mn-out');
+    if (o) { menu.hidden = false; if (!still.matches) { void menu.offsetWidth; menu.classList.add('mn-in'); decode(); } return; }
+    if (still.matches || menu.hidden) { menu.hidden = true; return; }
+    void menu.offsetWidth; menu.classList.add('mn-out'); outT = setTimeout(() => { menu.hidden = true; menu.classList.remove('mn-out'); }, 200);
+  };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(!open); });
   menu.addEventListener('click', (e) => { if (e.target.closest('.btn')) setMenu(false); });
-  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('.tools')) setMenu(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) setMenu(false); });
+  document.addEventListener('pointerdown', (e) => { if (open && !e.target.closest('.tools')) setMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) setMenu(false); });
 }
 if (NO_YT) $('keyBtn').style.display = 'none';
 $('keyDlg').addEventListener('close', () => {
