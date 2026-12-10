@@ -411,7 +411,7 @@ const SYN = [
   'thailande thailand', 'indonesie indonesia', 'australie australia', 'turquie turkey turkiye', 'egypte egypt', 'croatie croatia hrvatska', 'irlande ireland',
   'ecosse scotland', 'hawai hawaii honolulu oahu', 'tennessee nashville memphis knoxville chattanooga', 'afrique du sud|south africa', 'nouvelle zelande|new zealand', 'russie russia', 'inde india', 'maroc morocco', 'caraibes caribbean',
   'plage beach playa praia spiaggia', 'mer sea ocean oceano', 'port harbour harbor marina porto', 'bateau boat ship ferry navire cruise croisiere',
-  'aeroport airport', 'avion plane aircraft airplane jet planespotting', 'train railway rail gare station railroad trains', 'trafic traffic highway autoroute motorway freeway road route',
+  'aeroport airport', 'avion plane aircraft airplane jet planespotting', 'train railway rail gare bahnhof railroad trains', 'trafic traffic highway autoroute motorway freeway road route',
   'rue street calle strada', 'pont bridge ponte', 'monument landmark', 'montagne mountain alpes alps', 'neige snow ski', 'volcan volcano eruption',
   'aurore|aurora|aurores boreales|northern lights', 'animal animaux wildlife faune safari', 'oiseau bird nest', 'chat cat kitten chaton', 'chien dog puppy chiot',
   'lac lake lago', 'riviere river fleuve', 'foret forest', 'desert', 'nuit night', 'espace|space|iss|earth|vue de l espace', 'ville city downtown skyline',
@@ -568,7 +568,8 @@ function livePool() {
     if (shared) for (const k of Object.keys(shared.sets)) for (const x of shared.sets[k]) {
       const v = sharedObj(x); if (!v || seen.has(v.id)) continue; seen.add(v.id); (v.win ? winds : v.cam ? camsLast : all).push(v);
     }
-    for (let i = 0, k = 0; i < camsLast.length || k < winds.length; i++) { if (i < camsLast.length) all.push(camsLast[i]); if (i % 3 === 2 || i >= camsLast.length) if (k < winds.length) all.push(winds[k++]); } // les directs YouTube d'abord (au centre), puis les caméras publiques
+    // (Une sur quatre en moyenne, à des places tirées de l'identifiant : pas en colonne sur le mur.)
+    for (let i = 0, k = 0; i < camsLast.length || k < winds.length; i++) { if (i < camsLast.length) all.push(camsLast[i]); if (i >= camsLast.length || hashN(camsLast[i].id) % 3 === 0) if (k < winds.length) all.push(winds[k++]); } // les directs YouTube d'abord (au centre), puis les caméras publiques
     const fromShared = all.length;
     for (const k of Object.keys(cache)) for (const v of cache[k].vs || []) if (!seen.has(v.id)) { seen.add(v.id); all.push(v); }
     // Les directs du robot sont déjà vérifiés ; seuls ceux gardés dans ce navigateur sont revérifiés (et seulement avec une clé).
