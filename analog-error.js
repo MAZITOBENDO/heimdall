@@ -688,7 +688,7 @@ void main()
     const rr = root.getBoundingClientRect(); if (!rr.width || !rr.height) return;
     const fx = W / rr.width, fy = H / rr.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-    background(ctx, W, H);
+    ctx.clearRect(0, 0, W, H);
     const metric = {};
     const text = (node, cs, op) => {
       const txt = node.data; if (!txt.trim()) return;
@@ -743,9 +743,27 @@ void main()
     ctx.globalAlpha = 1;
   }
 
+  // ================================================================ Mouvement de la cassette
+  // Ce qui bouge entre dans l'image AVANT le filtre : l'effet réagit dessus comme dans TouchDesigner.
+  // Tremblement : de brefs sauts horizontaux toutes les 6 s (mêmes instants que l'ancien effet CSS).
+  function jitter(t) {
+    const f = (t / 6000) % 1;
+    if (f >= 0.31 && f < 0.32) return { dx: 1.5, skew: 0 };
+    if (f >= 0.67 && f < 0.676) return { dx: -2, skew: 0.4 * Math.PI / 180 };
+    if (f >= 0.88 && f < 0.884) return { dx: 1, skew: 0 };
+    return null;
+  }
+  // Bande de tracking : une bande claire qui descend l'écran en 7,5 s.
+  function band(ctx, w, h, t) {
+    const bh = h * 0.14, y = -h * 0.2 + h * 1.4 * ((t / 7500) % 1);
+    const g = ctx.createLinearGradient(0, y, 0, y + bh);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.4, 'rgba(255,255,255,.07)'); g.addColorStop(0.5, 'rgba(255,255,255,.16)'); g.addColorStop(0.6, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, y, w, bh);
+  }
+
   // ================================================================ Mise en place sur une page
   // root : l'écran (élément qui contient le contenu) ; background : son fond ; skip : éléments à ne pas redessiner.
-  function start(root, { background, skip, maxW = 1920, maxPx = 1.6e6, minGap = 33, params } = {}) {
+  function start(root, { background, skip, maxW = 1920, maxPx = 1.2e6, minGap = 40, motion = true, params } = {}) {
     if (!root || !window.WebGL2RenderingContext) return null;
     const P = { ...DEFAULTS, ...(params || {}) };
     // Réglages modifiables dans l'adresse, pour essayer : ?ae=Density:0.5,Bend:0.2 (ou ?ae=off pour couper l'effet).
@@ -758,22 +776,41 @@ void main()
     try { eng = makeEngine(out, P); } catch (e) { console.warn('Analog Error : WebGL indisponible', e); eng = null; }
     if (!eng) return null;
     const src = document.createElement('canvas'), ctx = src.getContext('2d');
+    // Le contenu (textes, logo…) est redessiné seulement quand il change ; à chaque image on recompose
+    // fond + contenu (avec le tremblement) + bande de tracking, puis on filtre.
+    const layer = document.createElement('canvas'), lctx = layer.getContext('2d');
     const isSkip = (n) => n === out || (skip && skip(n));
-    let dirty = true, until = 0, raf = 0, dead = false, lastT = -1e9;
+    const moving = motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let dirty = true, until = 0, raf = 0, dead = false, lastT = -1e9, ema = 0, quality = 1, t0 = 0, lastDrop = 0;
     const draw = (t) => {
       raf = 0; if (dead) return;
       if (!root.isConnected) return stop();
       if (t - lastT < minGap) return kick(); // cadence limitée (l'écran d'ouverture ne doit pas ralentir les directs)
+      // Appareil qui ne suit pas (images trop espacées) : on calcule l'effet sur moins de points.
+      if (moving && lastT > 0) {
+        if (!t0) t0 = t;
+        ema = ema ? ema * 0.9 + (t - lastT) * 0.1 : t - lastT;
+        if (t - t0 > 2500 && t - lastDrop > 2000 && ema > minGap * 4 && quality > 0.25) { quality *= 0.7; lastDrop = t; ema = 0; }
+      }
       lastT = t;
       // Résolution de calcul : les vrais pixels de l'écran (comme une image vidéo), plafonnés en largeur et en nombre de points.
       const cw = Math.max(1, root.clientWidth), ch = Math.max(1, root.clientHeight);
-      const k = Math.min(window.devicePixelRatio || 1, maxW / cw, Math.sqrt(maxPx / (cw * ch)));
+      const k = Math.min(window.devicePixelRatio || 1, maxW / cw, Math.sqrt((maxPx * quality) / (cw * ch)));
       const w = Math.max(2, Math.round(cw * k)), h = Math.max(2, Math.round(ch * k));
-      if (src.width !== w || src.height !== h) { src.width = w; src.height = h; }
-      try { paint(ctx, root, w, h, background, isSkip); eng.render(src, Math.floor((t / 1000) * 60)); }
+      if (src.width !== w || src.height !== h) { src.width = w; src.height = h; layer.width = w; layer.height = h; dirty = true; }
+      try {
+        if (dirty) { paint(lctx, root, w, h, null, isSkip); dirty = false; }
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+        background(ctx, w, h);
+        const j = moving ? jitter(t) : null, px = w / cw;
+        if (j) ctx.setTransform(1, 0, Math.tan(j.skew), 1, j.dx * px - Math.tan(j.skew) * h / 2, 0);
+        ctx.drawImage(layer, 0, 0);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (moving) band(ctx, w, h, t);
+        eng.render(src, Math.floor((t / 1000) * 60));
+      }
       catch (e) { console.warn('Analog Error', e); return stop(true); }
-      dirty = false;
-      if (P.Flicker > 0 || P.Noise > 0 || t < until) kick();
+      if (moving || P.Flicker > 0 || P.Noise > 0 || t < until) kick();
     };
     const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
     const touch = (ms = 0) => { dirty = true; if (ms) until = Math.max(until, performance.now() + ms); kick(); };

@@ -131,6 +131,7 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
   if (AE) {
     const tv = document.querySelector('.tv');
     AE.start(tv, {
+      params: { Flicker: 0.12 }, // léger scintillement de l'image (réglage Flicker du composant)
       skip: (n) => n.classList.contains('fx'),
       background: (ctx, w, h) => {
         const m = getComputedStyle(document.documentElement).getPropertyValue('--main').trim() || '#1A6F95';
