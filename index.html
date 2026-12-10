@@ -1105,11 +1105,20 @@ function stream() {
   const want = new Set(ytVis.slice(0, ytN).concat(cand.filter((t) => t.d.cam).slice(0, camN)));
   // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
   for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t) && !onlySprite(t)) snapTile(t); }
+  const start = [];
   for (const t of vis) {
-    if (want.has(t)) { if (!t.live) goLive(t); }
+    if (want.has(t)) { if (!t.live) start.push(t); }
     else if (onlySprite(t)) { if (t.snap) unsnap(t); }
     else if (!t.snap) snapTile(t);
   }
+  // Les vidéos démarrent par petits paquets, du centre vers les bords, au lieu de toutes dans la même image.
+  liveQ = start; if (start.length && !liveR) liveR = requestAnimationFrame(pumpLive);
+}
+let liveQ = [], liveR = 0;
+function pumpLive() {
+  liveR = 0; let n = 0;
+  while (liveQ.length && n < 4) { const t = liveQ.shift(); if (t.live || sel || t.it.t !== t || !t.el.isConnected) continue; goLive(t); n++; }
+  if (liveQ.length) liveR = requestAnimationFrame(pumpLive);
 }
 setInterval(() => { for (const it of list()) if (it.t && it.t.snap) { const t = it.t, img = t.snap.img; if (it.d.cam) camLoad(img, camImg(it.d.cam), () => !!(t.snap && t.snap.img === img && img.isConnected)); else img.src = snapUrl(t.snap.v.id); } }, 60000);
 function recolor() {
@@ -1409,7 +1418,8 @@ let zt = wantZ, zAnim = 0, zax = 0, zay = 0, zSettle = 0, qCur = 0;
 z = zt;
 let zvLast = 0;
 function zoomVars(force) {
-  if (force || !zAnim || z >= 0.38 || zvLast >= 0.38) { world.style.setProperty('--z', z); world.style.setProperty('--iz', 1 / z); zvLast = z; }
+  // Pendant l'animation, on ne touche pas aux variables : sinon chaque case (lignes, étiquettes) se recalcule à chaque image.
+  if (force || !zAnim) { world.style.setProperty('--z', z); world.style.setProperty('--iz', 1 / z); zvLast = z; }
   wall.classList.toggle('small', z < 0.55); wall.classList.toggle('tiny', z < 0.38);
   $('zVal').textContent = Math.round(z * 100) + NN + '%';
   $('zOut').disabled = zt <= zMinNow() + 1e-6; $('zIn').disabled = zt >= Math.max(ZMAX, zMinNow() * 2) - 1e-6;
@@ -1441,7 +1451,7 @@ wall.addEventListener('wheel', (e) => {
   const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
   if (e.ctrlKey) { // pincement du pavé tactile, ou Ctrl + molette : zoom
     const d = Math.max(-300, Math.min(300, e.deltaY * k));
-    zoomTo(zt * Math.exp(-d * 0.012), e.clientX, e.clientY); lensKick(Math.min(0.45, Math.abs(d) / 300)); return;
+    zoomTo(zt * Math.exp(-d * 0.012), e.clientX, e.clientY); return; // pas de courbure pendant le zoom : trop lourd sur 100 vidéos
   }
   // Défilement (molette, glissement à deux doigts) : on se déplace dans le mur. Maj + molette : à l'horizontale.
   let dx = e.deltaX * k, dy = e.deltaY * k;
@@ -1452,7 +1462,7 @@ wall.addEventListener('wheel', (e) => {
 { // Safari (Mac) : le pincement arrive en « gesture » et non en molette + Ctrl
   let g0 = 0;
   wall.addEventListener('gesturestart', (e) => { e.preventDefault(); g0 = zt; });
-  wall.addEventListener('gesturechange', (e) => { e.preventDefault(); if (g0) { zoomTo(g0 * e.scale, e.clientX, e.clientY); lensKick(0.3); } });
+  wall.addEventListener('gesturechange', (e) => { e.preventDefault(); if (g0) zoomTo(g0 * e.scale, e.clientX, e.clientY); });
   wall.addEventListener('gestureend', (e) => { e.preventDefault(); g0 = 0; });
 }
 $('zIn').addEventListener('click', () => zoomTo(zt * 1.5));
