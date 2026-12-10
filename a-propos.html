@@ -50,7 +50,8 @@ kbd{font:500 .85em var(--f-mach);border:1px solid rgba(255,255,255,.7);padding:0
 .osd.tl{top:clamp(16px,3.4vh,34px);left:clamp(20px,4vw,48px)}
 .osd.tr{top:clamp(16px,3.4vh,34px);right:clamp(20px,4vw,48px)}
 .osd.bl{bottom:clamp(16px,3.4vh,34px);left:clamp(20px,4vw,48px)}
-.osd.br{bottom:clamp(16px,3.4vh,34px);right:clamp(20px,4vw,48px);font-variant-numeric:tabular-nums}
+.osd.br{bottom:clamp(16px,3.4vh,34px);right:clamp(20px,4vw,48px)}
+#ctr{font-variant-numeric:tabular-nums}
 .osd a{pointer-events:auto;color:#fff;text-decoration:none}
 .osd a:hover{text-decoration:underline}
 a.osd{pointer-events:auto;text-decoration:none}
@@ -97,8 +98,8 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
   <div class="fx vig"></div>
   <div class="fx glass"></div>
   <div class="fx flick"></div>
-  <a class="osd bl" href="./">▶ RETOUR AU MUR</a>
-  <div class="osd br" id="ctr">0:00:00</div>
+  <div class="osd bl" id="ctr">0:00:00</div>
+  <a class="osd br" href="./">▶ RETOUR AU MUR</a>
 </div>
 <script>
 (() => {
