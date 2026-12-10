@@ -40,6 +40,8 @@ button,input{font-family:inherit}
 #edgeBlur{position:absolute;inset:0;z-index:2;pointer-events:none;display:none;opacity:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
   -webkit-mask-image:radial-gradient(ellipse 70% 72% at 50% 52%,transparent 62%,#000 100%);mask-image:radial-gradient(ellipse 70% 72% at 50% 52%,transparent 62%,#000 100%)}
 #wall.lens #edgeBlur{display:block}
+/* Lignes de balayage : une seule trame à l'écran, par-dessus tout le mur (même rendu à tous les zooms, et rien à redessiner par case) */
+#scanOv{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.14) 0 1px,rgba(255,255,255,.03) 1px 2px,transparent 2px) 0 0/100% 3px}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:transform .55s cubic-bezier(.2,.7,.2,1),width .55s cubic-bezier(.2,.7,.2,1),opacity .4s ease}
 .tile.out{opacity:0}
@@ -66,7 +68,6 @@ button,input{font-family:inherit}
 .scan{position:absolute;inset:0;pointer-events:none;
   background:
     radial-gradient(ellipse 75% 70% at 50% 50%,transparent 55%,rgba(0,0,0,.3) 100%),
-    linear-gradient(to bottom,rgba(0,0,0,.14) 0 1px,rgba(255,255,255,.03) 1px 2px,transparent 2px) 0 0/100% calc(3px * var(--iz,1)),
     linear-gradient(180deg,rgba(255,255,255,.05),transparent 30%,transparent 70%,rgba(0,0,0,.12));
   mix-blend-mode:normal}
 .lbl{position:absolute;top:calc(8px * var(--iz,1));left:calc(8px * var(--iz,1));transform:scale(var(--iz,1));transform-origin:0 0;max-width:calc(var(--w,379px) * var(--z,1) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;font:11px var(--f-mach);color:#fff;background:var(--tc)}
@@ -135,7 +136,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 .menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;padding:0;background:var(--main);border:var(--hl) solid #fff;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 /* Rubriques du menu : pas de cadres, juste un trait entre chacune */
-.tools .menu .btn{width:auto;height:40px;padding:0 16px 0 calc(16px + .16em);border:0;background:transparent;color:#fff}
+.tools .menu .btn{width:auto;height:26px;padding:0 12px 0 calc(12px + .16em);border:0;background:transparent;color:#fff}
 .tools .menu .btn+.btn{border-top:var(--hl) solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
@@ -155,8 +156,8 @@ a.btn{text-decoration:none}
 .chip[aria-pressed="true"]{background:var(--main);color:#fff}
 /* Pied de page : aide · mots-clés · couleurs · zoom, sur une ligne de 18 px */
 #foot{position:absolute;left:0;right:0;bottom:0;z-index:4;box-sizing:border-box;height:30px;padding:0 14px;display:flex;align-items:center;gap:8px;background:#fff;border-top:var(--hl) solid var(--main)}
-#kw{flex:0 1 auto;min-width:0;margin:0 auto;box-sizing:border-box;height:18px;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--ink)}
-#q{flex:none;box-sizing:border-box;width:150px;height:100%;padding:0 6px;border:0;border-right:1px solid var(--main);background:#fff;font:8px var(--f-mach);letter-spacing:.04em;color:var(--ink);outline:none}
+#kw{flex:0 1 auto;min-width:0;margin:0 auto;box-sizing:border-box;height:18px;display:flex;align-items:stretch;background:transparent;border:0;color:var(--ink)}
+#q{flex:none;box-sizing:border-box;width:150px;height:100%;padding:0 6px;border:1px solid var(--main);background:#fff;font:8px var(--f-mach);letter-spacing:.04em;color:var(--ink);outline:none}
 #q::placeholder{color:var(--ink);opacity:.55}
 #q:focus{background:var(--light)}
 #chips{display:flex;align-items:center;gap:7px;overflow-x:auto;scrollbar-width:none;flex:0 1 auto;min-width:0;padding:0 4px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
@@ -164,7 +165,7 @@ a.btn{text-decoration:none}
 .chip{flex:none;box-sizing:border-box;height:12px;padding:0 6px 0 calc(6px + .16em);display:flex;align-items:center;color:var(--ink);border:0;background:linear-gradient(var(--main),var(--main)) 0 0/4px 1px,linear-gradient(var(--main),var(--main)) 0 0/1px 4px,linear-gradient(var(--main),var(--main)) 100% 0/4px 1px,linear-gradient(var(--main),var(--main)) 100% 0/1px 4px,linear-gradient(var(--main),var(--main)) 0 100%/4px 1px,linear-gradient(var(--main),var(--main)) 0 100%/1px 4px,linear-gradient(var(--main),var(--main)) 100% 100%/4px 1px,linear-gradient(var(--main),var(--main)) 100% 100%/1px 4px;background-repeat:no-repeat;font-weight:700;font-size:8px;line-height:1;letter-spacing:.16em;cursor:pointer}
 .chip:hover{color:var(--main)}
 .chip[aria-pressed="true"]{background:var(--main);color:#fff}
-#count{flex:none;display:flex;align-items:center;padding:0 6px;border-left:1px solid var(--main);font:8px var(--f-mach);letter-spacing:.04em;white-space:nowrap}
+#count{flex:none;display:flex;align-items:center;padding:0 6px;font:8px var(--f-mach);letter-spacing:.04em;white-space:nowrap}
 @media (max-width:900px){#foot>#hint,#kw>#count{display:none}#kw>#q{width:110px}}
 #hint{flex:none;box-sizing:border-box;height:18px;display:flex;align-items:center;padding:0;color:var(--ink);font:8px/1.4 var(--f-mach);letter-spacing:.04em;pointer-events:none}
 #banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;max-width:min(640px,calc(100% - 28px));padding:10px 14px;background:#B8322A;color:#fff;font:12px/1.5 var(--f-mach);display:none}
@@ -216,7 +217,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
 .dlg-f .btn{min-height:44px;border-color:var(--main)}
 .dlg-f .btn.ghost{color:var(--main)}
 .dlg-f .btn.solid{background:var(--main);color:#fff}
-.small{font-size:11px;opacity:.85}
+#keyDlg .small{font-size:11px;opacity:.85}
 </style>
 </head>
 <body>
@@ -432,7 +433,8 @@ lensSvg.setAttribute('width', '0'); lensSvg.setAttribute('height', '0'); lensSvg
 lensSvg.innerHTML = '<filter id="wallLens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="wallLensMap" x="0" y="0" preserveAspectRatio="none" result="m"/><feDisplacementMap id="wallLensD" in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>';
 document.body.appendChild(lensSvg);
 const lensMap = lensSvg.querySelector('#wallLensMap'), lensD = lensSvg.querySelector('#wallLensD');
-let lensWarp = (() => { try { return sessionStorage.getItem('heimdall-nowarp') !== '1'; } catch (_) { return true; } })();
+// La courbure (filtre SVG sur tout le mur) est trop lourde avec 100 vidéos en direct : coupée. Restent le recul et le flou des bords.
+let lensWarp = false, lensBlur = (() => { try { return sessionStorage.getItem('heimdall-noblur') !== '1'; } catch (_) { return true; } })();
 (() => { // carte de déformation : les bords vont chercher l'image plus près du centre (fisheye inversé, bords bombés)
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N), d = im.data;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -445,6 +447,8 @@ const lensSize = () => { lensMap.setAttribute('width', innerWidth); lensMap.setA
 lensSize(); addEventListener('resize', lensSize);
 // Flou des bords pendant les déplacements : une seule couche par-dessus le mur, masquée au centre.
 const edgeBlur = document.createElement('div'); edgeBlur.id = 'edgeBlur'; wall.appendChild(edgeBlur);
+if (!lensBlur) edgeBlur.style.display = 'none';
+const scanOv = document.createElement('div'); scanOv.id = 'scanOv'; wall.appendChild(scanOv);
 
 /* Une case = un direct qui tourne. Pas de case vide, pas de doublon. */
 let items = [], grid = { gw: 0, gh: 0 }, buildGen = 0, lastErr = null;
@@ -1048,11 +1052,11 @@ function lensStep(now) {
   lensS += (lensV - lensS) * (1 - Math.exp(-dt / 90)); lensV *= Math.exp(-dt / 120);
   const on = lensS > 0.003 || lensV > 0.003;
   if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); wall.style.filter = on && lensWarp ? 'url(#wallLens)' : ''; lensSlow = 0; }
-  // Garde-fou : si les images s'enchaînent trop lentement avec la courbure, on la coupe pour la session.
-  if (on && lensWarp && raw > 0) { lensSlow = raw > 34 ? lensSlow + 1 : Math.max(0, lensSlow - 1); if (lensSlow > 12) { lensWarp = false; wall.style.filter = ''; try { sessionStorage.setItem('heimdall-nowarp', '1'); } catch (_) {} } }
+  // Garde-fou : si les images s'enchaînent trop lentement avec le flou, on le coupe pour la session.
+  if (on && lensBlur && raw > 0) { lensSlow = raw > 34 ? lensSlow + 1 : Math.max(0, lensSlow - 1); if (lensSlow > 8) { lensBlur = false; edgeBlur.style.display = 'none'; try { sessionStorage.setItem('heimdall-noblur', '1'); } catch (_) {} } }
   if (lensWarp) lensD.setAttribute('scale', on ? (lensS * Math.min(innerWidth, 1600) * 0.11).toFixed(1) : '0');
   lensF = on ? 1 - 0.03 * lensS : 1;
-  edgeBlur.style.opacity = on ? Math.min(1, lensS * 2).toFixed(3) : '0';
+  edgeBlur.style.opacity = on && lensBlur ? Math.min(1, lensS * 2).toFixed(3) : '0';
   place();
   if (on) lensQ = requestAnimationFrame(lensStep); else { lensS = lensV = 0; lensT = 0; }
 }
