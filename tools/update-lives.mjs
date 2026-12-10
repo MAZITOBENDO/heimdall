@@ -206,6 +206,122 @@ async function five11(url, pre, region, tz, src, page) {
   }
   return n;
 }
+// États américains : vidéo en direct lue dans la liste officielle de chaque département des transports
+// (liste et flux publics, sans clé ni jeton). Le Texas, la Floride, la Pennsylvanie, la Caroline du Nord et
+// le New Jersey sont absents : leurs flux exigent un jeton.
+// Lecture d'une liste officielle avec en-têtes propres à chaque site (Referer, Origin…).
+const getAs = async (url, headers = {}, as = 'json', init = {}) => {
+  const r = await fetch(url, { ...init, headers: { 'User-Agent': 'heimdall-robot (github actions)', ...headers }, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return as === 'json' ? r.json() : r.text();
+};
+const inBox = (lng, lat, b) => lng >= b[0] && lng <= b[2] && lat >= b[1] && lat <= b[3];
+// Flux sans jeton seulement : un lien signé expire et une redirection vers un lien signé aussi.
+const plainHls = (u) => typeof u === 'string' && /^https:\/\/[^/]+\/.+\.m3u8(\?|$)/i.test(u) && !/token=|[?&](wmsAuthSign|hdnts|Expires|Signature)=/i.test(u);
+const clean = (s) => String(s || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const US_SOURCES = {
+  // Caroline du Sud — SCDOT (511sc.org) : ~800 caméras, photo + vidéo.
+  sc: async () => {
+    const j = await getAs('https://sc.cdn.iteris-atis.com/geojson/icons/metadata/icons.cameras.geojson', { Referer: 'https://www.511sc.org/' });
+    let n = 0;
+    for (const f of j.features || []) {
+      const p = f.properties || {}, [lng, lat] = (f.geometry && f.geometry.coordinates) || [];
+      if (p.active === false || p.problem_stream || !plainHls(p.https_url) || !inBox(lng, lat, [-83.4, 32, -78.5, 35.3])) continue;
+      cams['sc:' + (p.name || p.id)] = { name: clean(p.description) || 'Caméra', place: (p.jurisdiction ? p.jurisdiction + ', ' : '') + 'Caroline du Sud', hls: p.https_url, img: /^https:/.test(p.image_url || '') ? p.image_url : '', tz: -5, every: 15000, src: 'SCDOT', page: 'https://www.511sc.org/' };
+      n++;
+    }
+    return n;
+  },
+  // Missouri — MoDOT Traveler Information : ~400 caméras vidéo (Kansas City côté Kansas compris).
+  mo: async () => {
+    const j = await getAs('https://traveler.modot.org/timconfig/feed/desktop/StreamingCams2.json', { Referer: 'https://traveler.modot.org/' });
+    let n = 0;
+    for (const c of Array.isArray(j) ? j : []) {
+      // Les liens « tisvc/api/…/CameraStream » redirigent vers un flux signé : ignorés.
+      if (!plainHls(c.html) || /\/tisvc\//i.test(c.html) || !inBox(+c.x, +c.y, [-95.9, 35.9, -88.9, 40.7])) continue;
+      const id = (c.html.match(/\/([^/]+)\/playlist\.m3u8/) || [])[1] || createHash('sha1').update(c.html).digest('hex').slice(0, 12);
+      cams['mo:' + id] = { name: clean(c.location) || 'Caméra', place: (+c.x < -94.6 ? 'Kansas City, ' : '') + 'Missouri', hls: c.html, tz: -6, every: 15000, src: 'MoDOT', page: 'https://traveler.modot.org/map/' };
+      n++;
+    }
+    return n;
+  },
+  // Maryland — MDOT SHA CHART : ~550 caméras vidéo.
+  md: async () => {
+    const j = await getAs('https://chartexp1.sha.maryland.gov/CHARTExportClientService/getCameraMapDataJSON.do');
+    let n = 0;
+    for (const c of j.data || []) {
+      if (!c.id || !/^[\w.-]+\.maryland\.gov$/.test(c.cctvIp || '') || (c.commMode && c.commMode !== 'ONLINE') || (c.opStatus && c.opStatus !== 'OK') || !inBox(+c.lon, +c.lat, [-79.6, 37.8, -74.9, 39.9])) continue;
+      const nm = /^\d*$/.test(String(c.name || '').trim()) ? c.description : c.name;
+      cams['md:' + c.id] = { name: clean(String(nm || '').replace(/\(CAM \d+\)/gi, '')) || 'Caméra', place: (c.cameraCategories && c.cameraCategories[0] ? c.cameraCategories[0] + ', ' : '') + 'Maryland', hls: 'https://' + c.cctvIp + '/rtplive/' + c.id + '/playlist.m3u8', tz: -5, every: 15000, src: 'MDOT SHA', page: 'https://chart.maryland.gov/' };
+      n++;
+    }
+    return n;
+  },
+  // Mississippi — MDOT Traffic : ~500 sites, souvent plusieurs caméras par site, photo + vidéo.
+  ms: async () => {
+    const j = await getAs('https://www.mdottraffic.com/default.aspx/LoadCameraData', { 'Content-Type': 'application/json' }, 'json', { method: 'POST', body: '{}' });
+    const sites = [];
+    for (const s of j.d || []) { const m = /site=(\d+)/.exec(s.framehtml || ''); if (m && inBox(+s.lon, +s.lat, [-91.7, 30, -88, 35.1])) sites.push({ id: m[1], tip: clean(s.tooltip) }); }
+    let n = 0, k = 0;
+    // Une page par site, 3 à la fois avec une petite pause, pour rester discret.
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      while (k < sites.length) {
+        const s = sites[k++];
+        try {
+          const html = await getAs('https://www.mdottraffic.com/mapbubbles/camerasite.aspx?site=' + s.id, {}, 'text');
+          for (const m of html.matchAll(/switchImage\('([^']+)',\s*'(\d+)',\s*'([^']*)'/g)) {
+            const host = (/^https:\/\/(streaming\w+)\.mdottraffic\.com\//.exec(m[1]) || [])[1];
+            if (!host || cams['ms:' + m[2]]) continue;
+            cams['ms:' + m[2]] = { name: clean(m[3]) || s.tip || 'Caméra', place: 'Mississippi', hls: 'https://' + host + '.mdottraffic.com/rtplive/' + m[2] + '.stream/playlist.m3u8', img: m[1].replace(/&amp;/g, '&'), tz: -6, every: 15000, src: 'MDOT Mississippi', page: 'https://www.mdottraffic.com/' };
+            n++;
+          }
+        } catch (_) {}
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }));
+    if (!n) throw new Error('aucune caméra lue sur ' + sites.length + ' sites');
+    return n;
+  },
+  // Delaware — DelDOT : ~370 caméras vidéo.
+  de: async () => {
+    const j = await getAs('https://tmc.deldot.gov/json/videocamera.json?id=4yte', { Referer: 'https://deldot.gov/' });
+    let n = 0;
+    for (const c of j.videoCameras || []) {
+      const u = c.urls && c.urls.m3u8s;
+      if (!c.id || c.enabled === false || (c.status && c.status !== 'Active') || !plainHls(u) || !inBox(+c.lon, +c.lat, [-75.85, 38.4, -74.98, 39.9])) continue;
+      cams['de:' + c.id] = { name: clean(c.title) || 'Caméra', place: (c.county ? c.county + ' County, ' : '') + 'Delaware', hls: u, tz: -5, every: 15000, src: 'DelDOT', page: 'https://deldot.gov/map/' };
+      n++;
+    }
+    return n;
+  },
+  // Oklahoma — ODOT OKTraffic : caméras vidéo regroupées par mât.
+  ok: async () => {
+    const filter = JSON.stringify({ include: [{ relation: 'mapCameras', scope: { include: 'streamDictionary', where: { type: 'Web' } } }] });
+    const j = await getAs('https://oktraffic.org/api/CameraPoles', { Origin: 'https://oktraffic.org', Referer: 'https://oktraffic.org/', filter });
+    let n = 0;
+    for (const p of Array.isArray(j) ? j : []) for (const c of p.mapCameras || []) {
+      const u = c.streamDictionary && c.streamDictionary.streamSrc;
+      if (!c.id || /out of service|offline/i.test(c.status || '') || !plainHls(u) || !inBox(+c.longitude, +c.latitude, [-103.1, 33.5, -94.3, 37.1])) continue;
+      cams['ok:' + c.id] = { name: clean(c.location || p.name) || 'Caméra', place: (c.city ? c.city + ', ' : '') + 'Oklahoma', hls: u, tz: -6, every: 15000, src: 'ODOT OKTraffic', page: 'https://oktraffic.org/' };
+      n++;
+    }
+    return n;
+  },
+  // Virginie-Occidentale — WV511 : ~130 caméras vidéo.
+  wv: async () => {
+    const s = await getAs('https://wv511.org/wsvc/gmap.asmx/buildCamerasJSONjs', { Referer: 'https://wv511.org/' }, 'text');
+    const m = /(\[\s*\{"origin"[\s\S]*?\}\s*\])/.exec(s);
+    if (!m) throw new Error('liste introuvable');
+    let n = 0;
+    for (const c of JSON.parse(m[1])) {
+      if (!/^[\w-]+$/.test(c.md5 || '') || !/STREAMING:1/.test(c.description || '') || !inBox(+c.start_lng, +c.start_lat, [-82.8, 37.1, -77.6, 40.7])) continue;
+      const loc = clean((/camDescription">([\s\S]*?)<span/.exec(c.description || '') || [])[1]).replace(/^\[\w+\]\s*/, '');
+      cams['wv:' + c.md5] = { name: loc || clean(c.title) || 'Caméra', place: (c.title ? clean(c.title) + ', ' : '') + 'Virginie-Occidentale', hls: 'https://vtc1.roadsummary.com/rtplive/' + c.md5 + '/playlist.m3u8', tz: -5, every: 15000, src: 'WVDOT', page: 'https://wv511.org/' };
+      n++;
+    }
+    return n;
+  }
+};
 const CAM_SOURCES = {
   // New York City DOT — ~900 caméras, image mise à jour toutes les 1 à 2 s.
   nyc: async () => {
@@ -306,7 +422,8 @@ const CAM_SOURCES = {
       n++;
     }
     return n;
-  }
+  },
+  ...US_SOURCES
 };
 for (const [name, fn] of Object.entries(CAM_SOURCES)) {
   try { sources[name] = await fn(); } catch (e) { sources[name] = 'erreur : ' + String(e.message).slice(0, 120); }
@@ -400,10 +517,21 @@ const UA = { 'User-Agent': 'heimdall-robot (github actions)' };
   let ok = 0;
   await byHost(withHls, (id) => cams[id].hls, async (id) => {
     let good = false;
-    try {
-      const r = await fetch(cams[id].hls, { signal: AbortSignal.timeout(10000), headers: { ...UA, Origin: 'https://example.github.io' } });
+    const pl = async (u) => {
+      const r = await fetch(u, { signal: AbortSignal.timeout(10000), headers: { ...UA, Origin: 'https://example.github.io' } });
       const acao = r.headers.get('access-control-allow-origin') || '';
-      good = r.ok && (acao === '*' || /github\.io/.test(acao)) && /#EXTM3U/.test((await r.text()).slice(0, 200));
+      const t = r.ok && (acao === '*' || /github\.io/.test(acao)) ? await r.text() : '';
+      return /#EXTM3U/.test(t.slice(0, 200)) ? t : '';
+    };
+    try {
+      const t = await pl(cams[id].hls);
+      // Playlist principale : on ouvre aussi la sous-playlist (flux réellement en cours, non chiffré).
+      if (t && /#EXT-X-STREAM-INF/.test(t)) {
+        const v = t.split('\n').find((x) => x.trim() && !x.startsWith('#'));
+        let sub = '';
+        for (let i = 0; i < 2 && !sub && v; i++) sub = await pl(new URL(v.trim(), cams[id].hls).href).catch(() => '');
+        good = /#EXTINF/.test(sub) && !/#EXT-X-KEY:METHOD=(?!NONE)/.test(sub);
+      } else good = /#EXTINF/.test(t) && !/#EXT-X-KEY:METHOD=(?!NONE)/.test(t);
     } catch (_) {}
     if (good) ok++; else if (cams[id].img) cams[id].hls = ''; else delete cams[id];
   }, 12);
@@ -433,22 +561,52 @@ const outVideos = {};
 for (const id of used) if (videos[id]) outVideos[id] = videos[id];
 const total = used.size;
 
-// 6 bis) Caméras sans photo (Tennessee, Hawaï) : une image prise directement dans le flux vidéo (ffmpeg),
-// pour qu'elles aient elles aussi leur vignette dans la mosaïque au lieu d'une case grise.
+// 6 bis) Caméras sans photo exploitable (vidéo seule, ou photo PNG) : une image prise directement dans le flux
+// ou la photo (ffmpeg), pour qu'elles aient elles aussi leur vignette dans la mosaïque au lieu d'une case grise.
+// Ces vignettes sont gardées d'une heure à l'autre (reprises dans les planches déjà publiées) : seul un sixième
+// est retiré à chaque passage, plus les caméras nouvelles, pour rester bien sous la limite de temps du robot.
 if (jpeg) {
   const { execFile } = await import('node:child_process');
   const hasFf = await new Promise((r) => execFile('ffmpeg', ['-version'], (e) => r(!e)));
-  const need = Object.keys(cams).filter((id) => !thumbs.has(id) && !cams[id].img && (cams[id].hls || cams[id].mp4));
-  if (hasFf && need.length) {
+  const isJpg = (u) => /\.jpe?g(\?|$)|format=jpe?g/i.test(u || '');
+  const need = Object.keys(cams).filter((id) => !thumbs.has(id) && (cams[id].hls || cams[id].mp4 || (cams[id].img && !isJpg(cams[id].img))));
+  // Vignettes du passage précédent, découpées dans ses planches (si planches et lives.json sont bien de la même heure).
+  const old = new Map(), ps = prev.sprites, pc = prev.cams || {};
+  if (ps && ps.n && need.length) {
+    try {
+      const mr = await fetch(ps.base + 'meta.json?v=' + ps.v, { signal: AbortSignal.timeout(15000), headers: UA });
+      const meta = mr.ok ? await mr.json() : null;
+      if (!meta || meta.v !== ps.v) throw new Error(meta ? 'planches d\'une autre heure' : 'pas encore de repère (premier passage)');
+      const want = {};
+      for (const id of need) if (pc[id] && Number.isInteger(pc[id].sp)) (want[Math.floor(pc[id].sp / (ps.per * ps.per))] ||= []).push(id);
+      for (const [k, ids] of Object.entries(want)) {
+        const r = await fetch(ps.base + 's' + k + '.jpg?v=' + ps.v, { signal: AbortSignal.timeout(30000), headers: UA });
+        const im = r.ok ? decodeJpg(Buffer.from(await r.arrayBuffer())) : null;
+        if (!im) continue;
+        for (const id of ids) {
+          const i = pc[id].sp % (ps.per * ps.per), cx = (i % ps.per) * TW, cy = Math.floor(i / ps.per) * TH;
+          if (cy + TH > im.height) continue;
+          const t = Buffer.alloc(TW * TH * 3);
+          for (let y = 0; y < TH; y++) t.set(im.data.subarray(((cy + y) * im.width + cx) * 3, ((cy + y) * im.width + cx + TW) * 3), y * TW * 3);
+          old.set(id, t);
+        }
+      }
+    } catch (e) { notes.push('vignettes précédentes : ' + String(e.message).slice(0, 60)); }
+  }
+  const slot = new Date().getUTCHours() % 6, mine = (id) => createHash('sha1').update(id).digest()[0] % 6 === slot;
+  const grabIds = need.filter((id) => !old.has(id) || mine(id));
+  for (const id of need) if (old.has(id)) thumbs.set(id, old.get(id));
+  if (hasFf && grabIds.length) {
     const grab = (url) => new Promise((res) => execFile('ffmpeg', ['-v', 'error', '-rw_timeout', '8000000', '-i', url, '-frames:v', '1', '-vf', 'scale=320:-2', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-'],
       { encoding: 'buffer', timeout: 15000, maxBuffer: 4 << 20 }, (e, out) => res(e ? null : out)));
+    const from = (id) => (cams[id].img && !isJpg(cams[id].img) ? cams[id].img : cams[id].hls || cams[id].mp4);
     let got = 0;
-    await byHost(need, (id) => cams[id].hls || cams[id].mp4, async (id) => {
-      const b = await grab(cams[id].hls || cams[id].mp4); const im = b && b.length > 1000 ? decodeJpg(b) : null; const t = im && thumbOf(im);
+    await byHost(grabIds, from, async (id) => {
+      const b = await grab(from(id)); const im = b && b.length > 1000 ? decodeJpg(b) : null; const t = im && thumbOf(im);
       if (t) { thumbs.set(id, t); got++; }
     }, 6);
-    sources.vignettesVideo = got + ' / ' + need.length + ' images tirées des flux';
-  }
+    sources.vignettesVideo = got + ' / ' + grabIds.length + ' images tirées des flux, ' + old.size + ' reprises';
+  } else sources.vignettesVideo = old.size + ' reprises';
 }
 
 // 7) Mosaïque : vignettes des directs YouTube (image du direct) et des caméras, rangées en planches de 64×64.
@@ -481,8 +639,10 @@ if (jpeg && total) {
     });
     writeFileSync('sprites/s' + k + '.jpg', jpeg.encode({ width: W, height: H, data }, 72).data);
   }
-  const repo = process.env.GITHUB_REPOSITORY;
-  sprites = { base: repo ? 'https://raw.githubusercontent.com/' + repo + '/sprites/' : 'sprites/', n: sheets, t: order.length, per: PER, w: TW, h: TH, v: Date.now() };
+  const repo = process.env.GITHUB_REPOSITORY, v = Date.now();
+  // meta.json : permet au passage suivant de vérifier que les planches vont avec ce lives.json avant de les reprendre.
+  writeFileSync('sprites/meta.json', JSON.stringify({ v, n: sheets }) + '\n');
+  sprites = { base: repo ? 'https://raw.githubusercontent.com/' + repo + '/sprites/' : 'sprites/', n: sheets, t: order.length, per: PER, w: TW, h: TH, v };
   sources.mosaique = order.length + ' vignettes, ' + sheets + ' planche(s)';
 }
 if (total) writeFileSync('lives.json', JSON.stringify({ updated: new Date().toISOString(), total, youtube: Object.keys(outVideos).length, sources, sprites, videos: outVideos, cams, sets, found, extra, meta, channels, handles }) + '\n');
