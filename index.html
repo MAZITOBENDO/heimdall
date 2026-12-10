@@ -414,6 +414,12 @@ const SYN = [
   'aquarium|reef|underwater|sous marin|recif', 'ferme farm', 'tempete storm meteo weather', 'cascade waterfall', 'parc park', 'place square plaza piazza'
 ].map((g) => g.split(g.includes('|') ? '|' : ' '));
 const SYN_OF = new Map(); for (const g of SYN) for (const w of g) SYN_OF.set(w, g);
+// Thèmes qu'un nom de rue ne suffit pas à prouver : « Ocean Pkwy » n'est pas une plage, « Airport Blvd » pas un
+// aéroport, « Lake Shore Dr » pas un lac. Ces mots sont retirés des noms des caméras routières ; une caméra n'entre
+// dans ces thèmes que par ses vraies catégories (celles de Windy, par exemple). Restent cherchables dans les noms :
+// lieux, ponts, rues, places, parcs, trafic.
+const NOT_IN_NAMES = new Set(SYN.filter((g) => /^(plage|mer|port|bateau|aeroport|avion|train|monument|montagne|neige|volcan|aurore|animal|oiseau|chat|chien|lac|riviere|foret|desert|espace|aquarium|ferme|tempete|cascade)$/.test(g[0])).flat().filter((w) => !w.includes(' ')).concat('zoo'));
+const notInNames = (w) => NOT_IN_NAMES.has(w) || NOT_IN_NAMES.has(w.replace(/(es|s|x)$/, '')) || NOT_IN_NAMES.has(w.replace(/s$/, ''));
 const STOPQ = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'a', 'au', 'aux', 'en', 'et', 'sur', 'the', 'of', 'in', 'on', 'live', 'cam', 'cams', 'webcam', 'webcams', 'direct', 'directs', 'camera', 'cameras', 'video', 'videos', 'stream']);
 const flat = (t) => ' ' + norm(t || '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 // Mots du dictionnaire : mot entier, pluriel compris (« chat » trouve « cats » mais pas « Chatham »).
@@ -438,7 +444,8 @@ const searchTxt = new Map(); let setsOf = null;
 function textOf(v) {
   let t = searchTxt.get(v.id); if (t) return t;
   if (!setsOf) { setsOf = new Map(); if (shared) for (const k of Object.keys(shared.sets)) if (k[0] !== '*') for (const x of shared.sets[k]) { const id = typeof x === 'string' ? x : x.id; setsOf.set(id, (setsOf.get(id) || '') + ' ' + k); } }
-  t = flat(v.cam ? [v.name, v.place, v.src, 'camera publique trafic traffic route road'].join(' ') : [v.title, v.channel].join(' ') + ' ' + (setsOf.get(v.id) || ''));
+  t = v.cam ? ' ' + flat([v.name, v.place, v.src].join(' ')).trim().split(' ').filter((w) => !notInNames(w)).join(' ') + ' ' + flat(v.tags || 'camera publique trafic traffic route road')
+    : flat([v.title, v.channel].join(' ') + ' ' + (setsOf.get(v.id) || ''));
   searchTxt.set(v.id, t); return t;
 }
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
