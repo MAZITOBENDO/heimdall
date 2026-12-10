@@ -43,6 +43,10 @@ button,input{font-family:inherit}
 #edgeBlur{position:absolute;inset:0;z-index:2;pointer-events:none;display:none;opacity:0;background:radial-gradient(ellipse 72% 74% at 50% 52%,transparent 58%,rgba(6,10,16,.42) 100%)}
 #wall.lens #edgeBlur{display:block}
 /* Lignes de balayage : une seule trame à l'écran, par-dessus tout le mur (même rendu à tous les zooms, et rien à redessiner par case) */
+#winCredit{position:absolute;right:10px;bottom:38px;z-index:4;display:none;padding:3px 7px;background:rgba(255,255,255,.92);color:var(--ink);font:9px/1.4 var(--f-mach);letter-spacing:.03em}
+#winCredit a{color:var(--ink)}
+.tile .yt.win iframe,#sel .yt.win iframe{position:absolute;inset:0;left:0;top:0;width:100%;height:100%;border:0;transform:none}
+#sel .yt.win,#sel .yt.win iframe{pointer-events:auto}
 #scanOv{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.14) 0 1px,rgba(255,255,255,.03) 1px 2px,transparent 2px) 0 0/100% 3px}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .tile{position:absolute;left:0;top:0;width:380px;height:216px;overflow:hidden;background:#5F7E8C;transition:opacity .4s ease}
@@ -444,7 +448,7 @@ const searchTxt = new Map(); let setsOf = null;
 function textOf(v) {
   let t = searchTxt.get(v.id); if (t) return t;
   if (!setsOf) { setsOf = new Map(); if (shared) for (const k of Object.keys(shared.sets)) if (k[0] !== '*') for (const x of shared.sets[k]) { const id = typeof x === 'string' ? x : x.id; setsOf.set(id, (setsOf.get(id) || '') + ' ' + k); } }
-  t = v.cam ? ' ' + flat([v.name, v.place, v.src].join(' ')).trim().split(' ').filter((w) => !notInNames(w)).join(' ') + ' ' + flat(v.tags || 'camera publique trafic traffic route road')
+  t = v.cam ? ' ' + flat([v.name, v.place, v.src].join(' ')).trim().split(' ').filter((w) => v.win || !notInNames(w)).join(' ') + ' ' + flat(v.tags || 'camera publique trafic traffic route road')
     : flat([v.title, v.channel].join(' ') + ' ' + (setsOf.get(v.id) || ''));
   searchTxt.set(v.id, t); return t;
 }
@@ -469,6 +473,13 @@ try { sessionStorage.removeItem('heimdall-nowarp'); sessionStorage.removeItem('h
 // Bords assombris pendant les déplacements (une couche fixe dont seule l'opacité change).
 const edgeBlur = document.createElement('div'); edgeBlur.id = 'edgeBlur'; wall.appendChild(edgeBlur);
 const scanOv = document.createElement('div'); scanOv.id = 'scanOv'; wall.appendChild(scanOv);
+// Mention demandée par Windy partout où ses webcams sont montrées.
+const windyCourtesy = () => {
+  const a = document.createElement('a'); a.href = 'https://www.windy.com/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'windy.com';
+  const b = document.createElement('a'); b.href = 'https://www.windy.com/webcams/add'; b.target = '_blank'; b.rel = 'noopener'; b.textContent = 'add a webcam';
+  return ['Webcams provided by ', a, ' — ', b];
+};
+const winCredit = document.createElement('div'); winCredit.id = 'winCredit'; winCredit.append(...windyCourtesy()); wall.appendChild(winCredit);
 
 /* Une case = un direct qui tourne. Pas de case vide, pas de doublon. */
 let items = [], grid = { gw: 0, gh: 0 }, buildGen = 0, lastErr = null;
@@ -508,8 +519,27 @@ function apiPump() {
 let quotaHit = false;
 // Liste préparée par le robot (lives.json, à côté de la page) : aucune recherche ni clé nécessaire pour les visiteurs.
 let shared = null;
-const sharedP = fetch('lives.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-  .then((j) => { if (j && j.sets) shared = j; });
+const getJson = (u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const sharedP = Promise.all([getJson('lives.json'), getJson('windy.json')])
+  .then(([j, w]) => { if (j && j.sets) { shared = j; addWindy(w); } });
+// Webcams Windy (windy.json, préparé chaque jour par le robot) : rangées par leurs vraies catégories.
+// Elles ne donnent pas de vidéo : la case montre le lecteur officiel de Windy, qui fait défiler en boucle
+// les images des dernières 24 heures.
+const WINDY_TAGS = { beach: 'plage beach mer sea', coast: 'mer sea ocean cote coast', port: 'port harbor bateau boat', airport: 'aeroport airport avion plane',
+  mountain: 'montagne mountain', lake: 'lac lake', river: 'riviere river', forest: 'foret forest', city: 'ville city', square: 'place square',
+  village: 'village', landscape: 'paysage landscape', meteo: 'meteo weather', observatory: 'observatoire ciel', sportArea: 'sport stade' };
+function addWindy(w) {
+  if (!w || !Array.isArray(w.list) || !w.list.length) return;
+  shared.cams = shared.cams || {}; const ids = [];
+  for (const e of w.list) {
+    if (!e || !e.id) continue;
+    const id = 'windy:' + e.id;
+    shared.cams[id] = { name: e.t || 'Webcam', place: [e.city, e.country].filter(Boolean).join(', '), src: 'Windy.com', win: e.id,
+      page: e.page || 'https://www.windy.com/webcams/' + e.id, tags: (e.c || []).map((c) => WINDY_TAGS[c] || '').join(' ') + ' webcam windy' };
+    ids.push(id);
+  }
+  shared.sets['*windy'] = ids;
+}
 const sharedObj = (x) => {
   if (typeof x !== 'string') return Object.assign({}, x);
   if (shared.cams && shared.cams[x]) return Object.assign({ id: x, cam: true }, shared.cams[x]);
@@ -534,11 +564,11 @@ let poolP = null;
 function livePool() {
   if (!poolP) {
     const seen = new Set(), all = [];
-    const camsLast = [];
+    const camsLast = [], winds = [];
     if (shared) for (const k of Object.keys(shared.sets)) for (const x of shared.sets[k]) {
-      const v = sharedObj(x); if (!v || seen.has(v.id)) continue; seen.add(v.id); (v.cam ? camsLast : all).push(v);
+      const v = sharedObj(x); if (!v || seen.has(v.id)) continue; seen.add(v.id); (v.win ? winds : v.cam ? camsLast : all).push(v);
     }
-    all.push(...camsLast); // les directs YouTube d'abord (au centre), puis les caméras publiques
+    for (let i = 0, k = 0; i < camsLast.length || k < winds.length; i++) { if (i < camsLast.length) all.push(camsLast[i]); if (i % 3 === 2 || i >= camsLast.length) if (k < winds.length) all.push(winds[k++]); } // les directs YouTube d'abord (au centre), puis les caméras publiques
     const fromShared = all.length;
     for (const k of Object.keys(cache)) for (const v of cache[k].vs || []) if (!seen.has(v.id)) { seen.add(v.id); all.push(v); }
     // Les directs du robot sont déjà vérifiés ; seuls ceux gardés dans ce navigateur sont revérifiés (et seulement avec une clé).
@@ -834,7 +864,7 @@ function camLoad(img, url, alive) {
 // (serveur bloqué depuis ce pays, trop lent…) alors que le reste fonctionne, on l'écarte 6 h et le mur se refait sans lui.
 const BADHOST_KEY = 'heimdall-badhost', hostStat = {};
 const badHosts = new Set(Object.entries(store.get(BADHOST_KEY, {}) || {}).filter(([, t]) => Date.now() < t).map(([h]) => h));
-const camHost = (c) => { try { return new URL(c.hls || c.mp4 || c.img).host; } catch (_) { return ''; } };
+const camHost = (c) => { if (c.win) return 'webcams.windy.com'; try { return new URL(c.hls || c.mp4 || c.img).host; } catch (_) { return ''; } };
 let anyCamOk = false;
 function hostOk(h) { (hostStat[h] ||= { ok: 0, f: 0 }).ok++; anyCamOk = true; }
 function hostFail(h) {
@@ -851,7 +881,24 @@ function hostJudge(h) {
   const m = store.get(BADHOST_KEY, {}) || {}; m[h] = Date.now() + 6 * 3600e3; store.set(BADHOST_KEY, m);
   // Pas de reconstruction du mur (il sautait) : ses cases gardent leur vignette ; il sera écarté au prochain chargement.
 }
+// Lecteur officiel de Windy (conditions de l'API : « embed timelapse player ») : au mur, sans commandes et en boucle ;
+// en grand, avec ses commandes (24 h, 30 jours, 12 mois).
+const windyUrl = (id, big) => 'https://webcams.windy.com/webcams/public/embed/player?playerType=day&webcamId=' + encodeURIComponent(id) + '&loop=true&autoPlay=true&interactive=' + (big ? 'true' : 'false');
+function mountWindy(box, cam, opts) {
+  let killed = false, shown = false;
+  const veil = document.createElement('div'); veil.className = 'veil' + (opts.quiet ? ' quiet' : '');
+  const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA WEBCAM…'; veil.appendChild(vt);
+  box.insertBefore(veil, box.firstChild);
+  const wrap = document.createElement('div'); wrap.className = 'yt cam win'; box.insertBefore(wrap, veil);
+  const f = document.createElement('iframe'); f.title = cam.name; f.setAttribute('allow', 'fullscreen'); f.referrerPolicy = 'strict-origin-when-cross-origin';
+  const kill = () => { killed = true; clearTimeout(timer); wrap.remove(); veil.remove(); };
+  const timer = setTimeout(() => { if (!shown && !killed) { hostFail(camHost(cam)); kill(); opts.onFail(); } }, 20000);
+  f.addEventListener('load', () => { if (killed || shown) return; shown = true; clearTimeout(timer); hostOk(camHost(cam)); setTimeout(() => veil.classList.add('off'), 600); if (opts.onPlay) opts.onPlay(); });
+  f.src = windyUrl(cam.win, !opts.noImages); wrap.appendChild(f);
+  return kill;
+}
 function mountCam(box, cam, opts) {
+  if (cam.win) return mountWindy(box, cam, opts);
   let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null, vwd = 0, restarts = 0;
   const veil = document.createElement('div'); veil.className = 'veil';
   const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA CAMÉRA…'; veil.appendChild(vt);
@@ -919,10 +966,10 @@ function addVid(v, cat, query) {
   if (taken.has(v.id) || deadOnes.has(v.id)) return null;
   // Caméras qui ne donnent qu'une photo (New York, Hong Kong, Finlande, une partie de la Californie) : pas sur le mur,
   // elles y ressemblaient à des vidéos figées. Seules les caméras avec un vrai flux vidéo y vont.
-  if (v.cam && (!v.hls && !v.mp4 || badHosts.has(camHost(v)))) return null;
+  if (v.cam && (!v.hls && !v.mp4 && !v.win || badHosts.has(camHost(v)))) return null;
   taken.add(v.id);
   if (v.cam) {
-    const it = { key: 'v:' + v.id, d: { cam: v, sp: v.sp, city: v.name, country: v.place, cat: cat === 'DIRECT' ? 'CAMÉRA PUBLIQUE · ' + v.src : cat, off: v.tz === undefined ? null : v.tz, query: v.name }, alts: [], state: 'ok' };
+    const it = { key: 'v:' + v.id, d: { cam: v, sp: v.sp, city: v.name, country: v.place, cat: cat === 'DIRECT' ? (v.win ? 'WEBCAM · 24 H EN ACCÉLÉRÉ · WINDY.COM' : 'CAMÉRA PUBLIQUE · ' + v.src) : cat, off: v.tz === undefined ? null : v.tz, query: v.name }, alts: [], state: 'ok' };
     items.push(it); return it;
   }
   const it = { key: 'v:' + v.id, d: { yt: true, vid: v, sp: v.sp, city: shortTitle(v.title), country: v.channel, cat, off: guessOff(v.title + ' ' + v.channel), query: query || v.title }, alts: [], state: 'ok' };
@@ -1224,7 +1271,9 @@ function stream() {
   // Les lecteurs YouTube vont aux cases les plus visibles (une case entière avant un bout de case au bord).
   const shown = (t) => { const sx = ox + t.x * z, sy = oy + t.y * z, hh = headerH(); return Math.max(0, Math.min(sx + t.w * z, innerWidth) - Math.max(sx, 0)) * Math.max(0, Math.min(sy + H, innerHeight) - Math.max(sy, hh)) / (t.w * z * H); };
   const ytVis = vis.filter((t) => !t.d.cam && !(t.it.retry > now)).map((t) => [t, Math.round(shown(t) * 4)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-  const want = new Set(ytVis.slice(0, ytN).concat(cand.filter((t) => t.d.cam && !(t.it.noVid > now) && !badHosts.has(camHost(t.d.cam))).slice(0, camN)));
+  let wn = 0; const winN = small ? 4 : 16;
+  const want = new Set(ytVis.slice(0, ytN).concat(cand.filter((t) => t.d.cam && !(t.it.noVid > now) && !badHosts.has(camHost(t.d.cam)) && (!t.d.cam.win || wn++ < winN)).slice(0, camN)));
+  winCredit.style.display = !sel && vis.some((t) => t.d.cam && t.d.cam.win) ? 'block' : 'none';
   // Les BUDGET cases les plus proches du centre jouent en direct ; les autres montrent l'image du direct.
   for (const t of ts) if (t.live && !want.has(t)) { stopLive(t); if (inViewT(t) && !onlySprite(t)) snapTile(t); }
   const start = [];
@@ -1274,7 +1323,7 @@ let camThemesC = null;
 function camThemes() {
   if (camThemesC) return camThemesC;
   if (!shared || !shared.cams) return [];
-  const vids = Object.entries(shared.cams).filter(([, c]) => c.hls || c.mp4).map(([id, c]) => textOf(Object.assign({ id, cam: true }, c)));
+  const vids = Object.entries(shared.cams).filter(([, c]) => c.hls || c.mp4 || c.win).map(([id, c]) => textOf(Object.assign({ id, cam: true }, c)));
   return (camThemesC = FILTERS.map(([l]) => l).filter((l) => { const m = queryMatcher(l); let k = 0; for (const t of vids) if (m(t) && ++k >= 6) return true; return false; }));
 }
 function chips() {
@@ -1340,6 +1389,7 @@ function openSel(tl) {
   closeSel();
   const d = Object.assign({}, tl.d); sel = d;
   $('selNum').textContent = 'CAMÉRA N°' + NB + d.num;
+  document.querySelector('#sel .stamp').textContent = d.cam && d.cam.win ? '24 H EN ACCÉLÉRÉ' : 'EN DIRECT';
   // Titre complet (les cases n'en montrent qu'un extrait).
   const full = d.cam || tl.it.key.startsWith('c:') ? d.city : ((tl.cur || d.vid || {}).title || d.city).replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ').replace(/\s+/g, ' ').trim();
   $('selCity').dataset.t = full; $('selCity').textContent = full; $('selCity').title = full; $('selMeta').textContent = d.country + ' · ' + d.cat; $('selRef').textContent = d.num;
@@ -1352,7 +1402,9 @@ function openSel(tl) {
       onPlay: () => {
         if (sel !== d) return;
         const a = document.createElement('a'); a.href = d.cam.page || d.cam.img; a.target = '_blank'; a.rel = 'noopener';
-        a.textContent = d.cam.src + ' — ' + d.cam.name; $('selSrc').textContent = ''; $('selSrc').append('Caméra publique' + NN + ': ', a);
+        a.textContent = d.cam.src + ' — ' + d.cam.name; $('selSrc').textContent = '';
+        if (d.cam.win) { a.textContent = d.cam.name; $('selSrc').append('Webcam' + NN + ': ', a, ' · ', ...windyCourtesy()); }
+        else $('selSrc').append('Caméra publique' + NN + ': ', a);
       },
       onFail: () => { if (sel !== d) return; msg.textContent = ''; failInto(msg, d, new Error('none')); }
     });
