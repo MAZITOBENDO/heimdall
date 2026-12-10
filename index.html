@@ -138,7 +138,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 .menu{position:absolute;right:0;top:calc(100% + 7px);z-index:10;display:flex;flex-direction:column;align-items:stretch;padding:0;background:var(--main);border:var(--hl) solid #fff;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 /* Rubriques du menu : pas de cadres, juste un trait entre chacune */
-.tools .menu .btn{width:auto;height:26px;padding:0 12px 0 calc(12px + .16em);border:0;background:transparent;color:#fff}
+.tools .menu .btn{width:auto;height:26px;padding:0 12px 0 calc(12px + .12em);border:0;background:transparent;color:#fff;font-family:var(--f-titre);letter-spacing:.12em}
 .tools .menu .btn+.btn{border-top:var(--hl) solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
@@ -182,7 +182,7 @@ a.btn{text-decoration:none}
 #sel .top{position:absolute;top:28px;left:32px;right:32px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;pointer-events:none}
 #sel .top>div{display:flex;flex-direction:column;gap:10px}
 #selNum{font:14px var(--f-mach)}
-.stamp{align-self:flex-start;border:0;background:linear-gradient(#fff,#fff) 0 0/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 0 0/1px var(--kl,7px),linear-gradient(#fff,#fff) 100% 0/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 100% 0/1px var(--kl,7px),linear-gradient(#fff,#fff) 0 100%/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 0 100%/1px var(--kl,7px),linear-gradient(#fff,#fff) 100% 100%/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 100% 100%/1px var(--kl,7px);background-repeat:no-repeat;padding:4px 9px 4px 12px;font-weight:700;font-size:13px;letter-spacing:.22em}
+.stamp{align-self:flex-start;border:0;background:linear-gradient(#fff,#fff) 0 0/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 0 0/1px var(--kl,7px),linear-gradient(#fff,#fff) 100% 0/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 100% 0/1px var(--kl,7px),linear-gradient(#fff,#fff) 0 100%/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 0 100%/1px var(--kl,7px),linear-gradient(#fff,#fff) 100% 100%/var(--kl,7px) 1px,linear-gradient(#fff,#fff) 100% 100%/1px var(--kl,7px);background-repeat:no-repeat;padding:4px 9px 4px 12px;font:700 13px/1.2 var(--f-titre);letter-spacing:.14em}
 #close:focus:not(:focus-visible){outline:none}
 #close{pointer-events:auto;width:34px;height:34px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sel .bottom{position:absolute;left:32px;right:32px;bottom:56px;display:flex;flex-direction:column;align-items:stretch;gap:22px;pointer-events:none}
