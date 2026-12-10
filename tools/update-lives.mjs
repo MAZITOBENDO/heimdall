@@ -433,6 +433,24 @@ const outVideos = {};
 for (const id of used) if (videos[id]) outVideos[id] = videos[id];
 const total = used.size;
 
+// 6 bis) Caméras sans photo (Tennessee, Hawaï) : une image prise directement dans le flux vidéo (ffmpeg),
+// pour qu'elles aient elles aussi leur vignette dans la mosaïque au lieu d'une case grise.
+if (jpeg) {
+  const { execFile } = await import('node:child_process');
+  const hasFf = await new Promise((r) => execFile('ffmpeg', ['-version'], (e) => r(!e)));
+  const need = Object.keys(cams).filter((id) => !thumbs.has(id) && !cams[id].img && (cams[id].hls || cams[id].mp4));
+  if (hasFf && need.length) {
+    const grab = (url) => new Promise((res) => execFile('ffmpeg', ['-v', 'error', '-rw_timeout', '8000000', '-i', url, '-frames:v', '1', '-vf', 'scale=320:-2', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-'],
+      { encoding: 'buffer', timeout: 15000, maxBuffer: 4 << 20 }, (e, out) => res(e ? null : out)));
+    let got = 0;
+    await byHost(need, (id) => cams[id].hls || cams[id].mp4, async (id) => {
+      const b = await grab(cams[id].hls || cams[id].mp4); const im = b && b.length > 1000 ? decodeJpg(b) : null; const t = im && thumbOf(im);
+      if (t) { thumbs.set(id, t); got++; }
+    }, 6);
+    sources.vignettesVideo = got + ' / ' + need.length + ' images tirées des flux';
+  }
+}
+
 // 7) Mosaïque : vignettes des directs YouTube (image du direct) et des caméras, rangées en planches de 64×64.
 // Les planches sont publiées sur la branche « sprites » (pas dans l'historique de main) ; la page les affiche
 // tout de suite, avant que chaque image ne se charge, et seules quand on dézoome.

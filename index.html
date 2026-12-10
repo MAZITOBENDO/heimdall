@@ -60,7 +60,7 @@ button,input{font-family:inherit}
 .tile .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc((var(--tw,379px) + 7px) * var(--q,1));height:calc((var(--tw,379px) + 7px) * var(--q,1) * .5625 + 183px);transform:translate(-50%,-50%) scale(var(--iq,1))}
 #sel .yt iframe{pointer-events:none;inset:auto;left:50%;top:50%;width:calc(max(100vw,177.78vh) * var(--sq,1));height:calc((max(100vw,177.78vh) * .5625 + 260px) * var(--sq,1));transform:translate(-50%,-50%) scale(var(--isq,1))}
 @keyframes pulse{50%{opacity:.35}}
-.snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.snap,.frame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .cam .snap{transition:opacity .35s ease}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000}
 /* Rendu caméra de surveillance : lignes de balayage fines à taille d'écran constante (pas de moiré au zoom),
@@ -433,8 +433,8 @@ lensSvg.setAttribute('width', '0'); lensSvg.setAttribute('height', '0'); lensSvg
 lensSvg.innerHTML = '<filter id="wallLens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="wallLensMap" x="0" y="0" preserveAspectRatio="none" result="m"/><feDisplacementMap id="wallLensD" in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>';
 document.body.appendChild(lensSvg);
 const lensMap = lensSvg.querySelector('#wallLensMap'), lensD = lensSvg.querySelector('#wallLensD');
-// La courbure (filtre SVG sur tout le mur) est trop lourde avec 100 vidéos en direct : coupée. Restent le recul et le flou des bords.
-let lensWarp = false, lensBlur = (() => { try { return sessionStorage.getItem('heimdall-noblur') !== '1'; } catch (_) { return true; } })();
+// Courbure (filtre SVG) + recul + flou des bords. Si la machine peine, la courbure se coupe d'abord, puis le flou.
+let lensWarp = (() => { try { return sessionStorage.getItem('heimdall-nowarp') !== '1'; } catch (_) { return true; } })(), lensBlur = (() => { try { return sessionStorage.getItem('heimdall-noblur') !== '1'; } catch (_) { return true; } })();
 (() => { // carte de déformation : les bords vont chercher l'image plus près du centre (fisheye inversé, bords bombés)
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N), d = im.data;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -793,7 +793,8 @@ function hostFail(h) {
   const st = (hostStat[h] ||= { ok: 0, f: 0 }); st.f++;
   if (!st.t0) st.t0 = Date.now();
   // Les échecs arrivent souvent avant les flux lents qui, eux, finissent par démarrer : on juge 15 s après le premier échec.
-  if (st.f === 5) setTimeout(() => hostJudge(h), Math.max(0, st.t0 + 15000 - Date.now()));
+  // Avec 100 vidéos qui démarrent ensemble, des serveurs sains peuvent rater quelques départs : on est patient.
+  if (st.f === 12) setTimeout(() => hostJudge(h), Math.max(0, st.t0 + 30000 - Date.now()));
 }
 function hostJudge(h) {
   const st = hostStat[h];
@@ -806,6 +807,7 @@ function mountCam(box, cam, opts) {
   let killed = false, timer = 0, fails = 0, shown = false, video = null, hls = null, vwd = 0, restarts = 0;
   const veil = document.createElement('div'); veil.className = 'veil';
   const vt = document.createElement('span'); vt.textContent = 'CONNEXION À LA CAMÉRA…'; veil.appendChild(vt);
+  if (opts.frame) { veil.appendChild(opts.frame); veil.classList.add('quiet'); } // dernière image vue, en attendant le flux
   if (opts.poster) { veil.classList.add('pic'); veil.style.backgroundImage = opts.poster; }
   else if (opts.quiet) veil.classList.add('quiet');
   box.insertBefore(veil, box.firstChild);
@@ -1007,7 +1009,20 @@ function sync() {
   // Les cases créées en dernier reçoivent aussi leur image.
   else if (made) { clearTimeout(idleTimer); idleTimer = setTimeout(stream, drag || zAnim ? 400 : 140); }
 }
-function stopLive(t) { if (t.kill) t.kill(); t.kill = null; t.live = false; }
+// Dernière image d'une vidéo arrêtée : gardée dans la case (puis sous la vidéo quand elle repart) :
+// en revenant sur une case déjà vue, jamais de case vide.
+function grabFrame(t) {
+  const v = t.el.querySelector('video'); if (!v || v.readyState < 2 || !v.videoWidth) return;
+  const c = t.it.frame || document.createElement('canvas'); c.className = 'frame';
+  if (c.width !== 192) { c.width = 192; c.height = 108; }
+  const vw = v.videoWidth, vh = v.videoHeight; let sw = vw, sh = vw * 9 / 16; if (sh > vh) { sh = vh; sw = vh * 16 / 9; }
+  try { c.getContext('2d').drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, 192, 108); t.it.frame = c; } catch (_) {}
+}
+function stopLive(t) {
+  if (t.live) grabFrame(t);
+  if (t.kill) t.kill(); t.kill = null; t.live = false;
+  const c = t.it.frame; if (c && t.it.t === t && c.parentNode !== t.el) t.el.insertBefore(c, t.el.firstChild);
+}
 function unsnap(t) { if (t.snap) { t.snap.img.remove(); t.snap = null; } }
 function dropTile(t) { stopLive(t); unsnap(t); t.el.remove(); }
 function gone(it) {
@@ -1052,8 +1067,8 @@ function lensStep(now) {
   lensS += (lensV - lensS) * (1 - Math.exp(-dt / 90)); lensV *= Math.exp(-dt / 120);
   const on = lensS > 0.003 || lensV > 0.003;
   if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); wall.style.filter = on && lensWarp ? 'url(#wallLens)' : ''; lensSlow = 0; }
-  // Garde-fou : si les images s'enchaînent trop lentement avec le flou, on le coupe pour la session.
-  if (on && lensBlur && raw > 0) { lensSlow = raw > 34 ? lensSlow + 1 : Math.max(0, lensSlow - 1); if (lensSlow > 8) { lensBlur = false; edgeBlur.style.display = 'none'; try { sessionStorage.setItem('heimdall-noblur', '1'); } catch (_) {} } }
+  // Garde-fou : images trop lentes → on coupe la courbure pour la session, puis le flou si ça ne suffit pas.
+  if (on && (lensWarp || lensBlur) && raw > 0) { lensSlow = raw > 28 ? lensSlow + 1 : Math.max(0, lensSlow - 1); if (lensSlow > 6 && lensWarp) { lensWarp = false; lensSlow = 0; wall.style.filter = ''; try { sessionStorage.setItem('heimdall-nowarp', '1'); } catch (_) {} } else if (lensSlow > 6) { lensBlur = false; edgeBlur.style.display = 'none'; try { sessionStorage.setItem('heimdall-noblur', '1'); } catch (_) {} } }
   if (lensWarp) lensD.setAttribute('scale', on ? (lensS * Math.min(innerWidth, 1600) * 0.11).toFixed(1) : '0');
   lensF = on ? 1 - 0.03 * lensS : 1;
   edgeBlur.style.opacity = on && lensBlur ? Math.min(1, lensS * 2).toFixed(3) : '0';
@@ -1081,7 +1096,7 @@ const ytPoster = (v) => 'url("' + snapUrl(v.id) + '"), url("https://i.ytimg.com/
 function goLive(t) {
   const prev = t.snap && t.snap.img.complete && t.snap.img.naturalWidth ? 'url("' + t.snap.img.src + '")' : '';
   unsnap(t); t.live = true;
-  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), noImages: true, poster: prev, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
+  if (t.d.cam) { t.kill = mountCam(t.el, t.d.cam, { video: !!(t.d.cam.hls || t.d.cam.mp4), noImages: true, poster: prev, frame: t.it.frame, quiet: t.d.sp !== undefined && !!spr(), onFail: () => { t.live = false; t.kill = null; gone(t.it); } }); return; }
   t.kill = mountPlayer(t.el, cands(t), {
     owner: t,
     poster: (v) => (prev && v === (t.cur || t.d.vid) ? prev + ', ' : '') + ytPoster(v),
@@ -1133,7 +1148,8 @@ function stream() {
 let liveQ = [], liveR = 0;
 function pumpLive() {
   liveR = 0; let n = 0;
-  while (liveQ.length && n < 4) { const t = liveQ.shift(); if (t.live || sel || t.it.t !== t || !t.el.isConnected) continue; goLive(t); n++; }
+  const lim = performance.now() - lastMove < 150 ? 2 : 4; // en plein mouvement : 2 par image, pour rester fluide
+  while (liveQ.length && n < lim) { const t = liveQ.shift(); if (t.live || sel || t.it.t !== t || !t.el.isConnected) continue; goLive(t); n++; }
   if (liveQ.length) liveR = requestAnimationFrame(pumpLive);
 }
 setInterval(() => { for (const it of list()) if (it.t && it.t.snap) { const t = it.t, img = t.snap.img; if (it.d.cam) camLoad(img, camImg(it.d.cam), () => !!(t.snap && t.snap.img === img && img.isConnected)); else img.src = snapUrl(t.snap.v.id); } }, 60000);
