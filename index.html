@@ -30,7 +30,7 @@ b,strong,.btn,.chip,#sound,.stamp,.dlg-h{font-family:var(--f-etiq-b)}
 :root{--hl:1px}
 /* Contours blancs : un seul pixel physique sur les écrans haute définition */
 @media (min-resolution:2dppx){:root{--hl:.5px}}
-html,body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
+html,body{margin:0;height:100%;overflow:hidden;overflow:clip;background:#fff;font-family:var(--f-etiq);-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit}
 #wall{position:absolute;inset:0;cursor:default;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff}
 #wall.drag{cursor:grabbing}
@@ -142,22 +142,28 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .tools .menu .btn+.btn{border-top:var(--hl) solid rgba(255,255,255,.55)}
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
-/* Ouverture du menu, façon écran tête haute : le panneau se déplie sous une ligne de balayage lumineuse,
-   chaque rubrique arrive à son tour avec un léger décalage de couleurs (signal) pendant que ses lettres se décodent.
-   Uniquement transform / opacity / clip-path : la carte graphique s'en charge. */
-.menu.mn-in{animation:mnIn .46s cubic-bezier(.16,.9,.24,1) both}
-.menu.mn-out{animation:mnOut .2s cubic-bezier(.5,0,.9,.4) both;pointer-events:none}
-@keyframes mnIn{0%{clip-path:inset(0 0 100% 0);opacity:.4}12%{opacity:1}100%{clip-path:inset(0 0 0 0);opacity:1}}
-@keyframes mnOut{0%{clip-path:inset(0 0 0 0);opacity:1}100%{clip-path:inset(0 0 100% 0);opacity:.2}}
-.menu::after{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:#fff;box-shadow:0 0 6px #fff,0 0 16px rgba(140,225,255,.9),0 0 34px rgba(140,225,255,.5);opacity:0;pointer-events:none}
-.menu.mn-in::after{animation:mnScan .46s cubic-bezier(.16,.9,.24,1) both}
-.menu.mn-out::after{animation:mnScan .2s cubic-bezier(.5,0,.9,.4) reverse both}
-@keyframes mnScan{0%{top:0;opacity:1}80%{opacity:1}100%{top:calc(100% - 2px);opacity:0}}
-.menu.mn-in .btn{animation:mnItem .42s steps(1,end) both,mnSlide .42s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(70ms + var(--i,0) * 55ms)}
-@keyframes mnSlide{0%{transform:translateX(16px)}100%{transform:none}}
-@keyframes mnItem{0%{opacity:0}20%{opacity:1;text-shadow:-3px 0 rgba(255,40,90,.9),3px 0 rgba(60,220,255,.9)}35%{opacity:.35;text-shadow:2px 0 rgba(255,40,90,.8),-2px 0 rgba(60,220,255,.8)}50%{opacity:1;text-shadow:-1px 0 rgba(255,40,90,.6),1px 0 rgba(60,220,255,.6)}70%,100%{opacity:1;text-shadow:none}}
-.burger span{transition:transform .32s cubic-bezier(.2,.9,.25,1.25),opacity .2s ease}
-@media (prefers-reduced-motion:reduce){.menu.mn-in,.menu.mn-out,.menu.mn-in::after,.menu.mn-out::after,.menu.mn-in .btn{animation:none}}
+/* Ouverture du menu, façon écran tête haute : le panneau se déplie derrière une ligne lumineuse, puis une barre
+   de lumière parcourt chaque rubrique juste avant que son texte apparaisse. Uniquement transform et opacity
+   (rien à redessiner : la carte graphique s'en charge), et rien ne déborde du panneau. */
+.menu{overflow:hidden;transform-origin:50% 0}
+.menu .btn{position:relative;overflow:hidden}
+.menu.mn-in,.menu.mn-out,.menu.mn-in .btn,.menu.mn-in .btn::before{will-change:transform,opacity}
+.menu.mn-in{animation:mnIn .34s cubic-bezier(.16,1,.3,1) both}
+.menu.mn-out{animation:mnOut .18s cubic-bezier(.7,0,.84,0) both;pointer-events:none}
+@keyframes mnIn{0%{transform:scaleY(0)}100%{transform:none}}
+@keyframes mnOut{0%{transform:none;opacity:1}100%{transform:scaleY(0);opacity:.6}}
+.mnScan{position:absolute;right:0;top:calc(100% + 7px);z-index:11;height:2px;background:#fff;box-shadow:0 0 6px #fff,0 0 14px rgba(140,225,255,.95),0 0 30px rgba(140,225,255,.55);pointer-events:none;opacity:0}
+.mnScan.go{animation:mnScan .34s cubic-bezier(.16,1,.3,1) both}
+.mnScan.back{animation:mnScanB .18s cubic-bezier(.7,0,.84,0) both}
+@keyframes mnScan{0%{transform:translateY(0);opacity:1}75%{opacity:1}100%{transform:translateY(var(--mh,120px));opacity:0}}
+@keyframes mnScanB{0%{transform:translateY(var(--mh,120px));opacity:0}20%{opacity:1}100%{transform:translateY(0);opacity:.9}}
+.menu.mn-in .btn{animation:mnTxt .3s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(150ms + var(--i,0) * 45ms)}
+@keyframes mnTxt{0%{opacity:0;transform:translateX(8px)}100%{opacity:1;transform:none}}
+.menu .btn::before{content:'';position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(190,240,255,.55) 70%,#fff);transform:scaleX(0);transform-origin:0 50%;opacity:0;pointer-events:none}
+.menu.mn-in .btn::before{animation:mnBar .42s cubic-bezier(.3,.7,.2,1) both;animation-delay:calc(110ms + var(--i,0) * 45ms)}
+@keyframes mnBar{0%{transform:scaleX(0);opacity:1}55%{transform:scaleX(1);opacity:.9}100%{transform:scaleX(1);opacity:0}}
+.burger span{transition:transform .3s cubic-bezier(.16,1,.3,1),opacity .2s ease}
+@media (prefers-reduced-motion:reduce){.menu.mn-in,.menu.mn-out,.menu.mn-in .btn,.menu.mn-in .btn::before,.mnScan.go,.mnScan.back{animation:none}}
 /* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
 .tools{gap:8px}
 .sw{width:28px;height:28px;border:var(--hl) solid rgba(255,255,255,.5);cursor:pointer}
@@ -1485,31 +1491,28 @@ $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache
 $('keyBtn').addEventListener('click', openKey);
 { // Menu à trois barres
   const btn = $('menuBtn'), menu = $('menu');
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), GL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#/<>*+=';
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const scan = document.createElement('div'); scan.className = 'mnScan'; scan.setAttribute('aria-hidden', 'true'); menu.after(scan);
   let open = false, outT = 0;
-  // Lettres qui se « décodent » de gauche à droite (largeur du menu figée pour qu'il ne tremble pas).
-  const decode = () => {
-    menu.style.minWidth = ''; const w = menu.offsetWidth; menu.style.minWidth = w + 'px';
-    [...menu.querySelectorAll('.btn')].filter((b) => b.offsetParent).forEach((b, i) => {
-      const txt = b.dataset.t || (b.dataset.t = b.textContent), t0 = performance.now() + 70 + i * 55, dur = 300;
-      b.style.setProperty('--i', i);
-      const step = (now) => {
-        const k = (now - t0) / dur;
-        if (!open || k >= 1) { b.textContent = txt; return; }
-        let out = ''; for (let j = 0; j < txt.length; j++) out += txt[j] === ' ' || (k > 0 && k * txt.length > j) ? txt[j] : GL[(Math.random() * GL.length) | 0];
-        b.textContent = out; requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-  };
   const setMenu = (o) => {
     if (o === open) return; open = o; btn.setAttribute('aria-expanded', o);
-    clearTimeout(outT); menu.classList.remove('mn-in', 'mn-out');
-    if (o) { menu.hidden = false; if (!still.matches) { void menu.offsetWidth; menu.classList.add('mn-in'); decode(); } return; }
+    clearTimeout(outT); menu.classList.remove('mn-in', 'mn-out'); scan.classList.remove('go', 'back');
+    if (o) {
+      menu.hidden = false;
+      if (still.matches) return;
+      [...menu.querySelectorAll('.btn')].filter((b) => b.offsetParent).forEach((b, i) => b.style.setProperty('--i', i));
+      scan.style.width = menu.offsetWidth + 'px'; scan.style.setProperty('--mh', (menu.offsetHeight - 2) + 'px');
+      void menu.offsetWidth; menu.classList.add('mn-in'); scan.classList.add('go');
+      return;
+    }
     if (still.matches || menu.hidden) { menu.hidden = true; return; }
-    void menu.offsetWidth; menu.classList.add('mn-out'); outT = setTimeout(() => { menu.hidden = true; menu.classList.remove('mn-out'); }, 200);
+    void menu.offsetWidth; menu.classList.add('mn-out'); scan.classList.add('back');
+    outT = setTimeout(() => { menu.hidden = true; menu.classList.remove('mn-out'); scan.classList.remove('back'); }, 190);
   };
   btn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(!open); });
+  // La page elle-même ne doit jamais défiler (sinon le bandeau glisse hors de l'écran).
+  addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); }, { passive: true });
+  document.body.addEventListener('scroll', () => { if (document.body.scrollLeft || document.body.scrollTop) document.body.scrollLeft = document.body.scrollTop = 0; }, { passive: true });
   menu.addEventListener('click', (e) => { if (e.target.closest('.btn')) setMenu(false); });
   document.addEventListener('pointerdown', (e) => { if (open && !e.target.closest('.tools')) setMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) setMenu(false); });
