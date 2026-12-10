@@ -73,6 +73,13 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
 .inner{width:100%}
 @media (max-width:600px){.screen{overflow-y:auto}.wrap{height:auto;min-height:100%}.grid{grid-template-columns:1fr;gap:28px}.logo{width:80%}.osd{font-size:13px}.wrap{padding-bottom:90px}.osd.bl,.osd.br{background:rgba(7,11,42,.55);padding:2px 6px}}
 @media (prefers-reduced-motion:reduce){.tv,.screen,.track,.flick,.blink{animation:none}.track{display:none}}
+/* Effet d'écran cathodique (analog-error.js) : quand il tourne, l'écran est redessiné à travers le shader.
+   Le contenu d'origine reste en place, invisible mais lisible et cliquable ; les anciens effets CSS du signal s'effacent. */
+.ae-out{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;display:block}
+.ae-on .screen,.ae-on .osd{filter:opacity(0)}
+.ae-on .screen{animation:none}
+.ae-on #grain,.ae-on .scan,.ae-on .track,.ae-on .flick{display:none}
+.ae-on .glass{box-shadow:inset 0 0 120px rgba(0,0,0,.75)}
 </style>
 </head>
 <body>
@@ -103,6 +110,7 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
   <div class="osd bl" id="ctr">0:00:00</div>
   <a class="osd br" href="./">▶ RETOUR AU MUR</a>
 </div>
+<script src="analog-error.js"></script>
 <script>
 (() => {
   try { if (JSON.parse(localStorage.getItem('heimdall-theme')) === 'vert') document.documentElement.style.setProperty('--main', '#1E7A52'); } catch (_) {}
@@ -118,7 +126,19 @@ a.osd:hover,a.osd:focus-visible{text-decoration:underline;outline:none}
   const t0 = Date.now(), ctr = document.getElementById('ctr');
   const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); ctr.textContent = Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
   tick(); setInterval(tick, 1000);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // Écran cathodique : le contenu passe par l'effet « Analog Error » (sinon l'ancien effet CSS reste).
+  const AE = window.AnalogError;
+  if (AE) {
+    const tv = document.querySelector('.tv');
+    AE.start(tv, {
+      skip: (n) => n.classList.contains('fx'),
+      background: (ctx, w, h) => {
+        const m = getComputedStyle(document.documentElement).getPropertyValue('--main').trim() || '#1A6F95';
+        AE.radial(ctx, w, h, 0.5, 0.45, [[0, AE.mixHex(m, '#3a5cff', 0.78)], [0.55, AE.mixHex(m, '#1b2a9a', 0.70)], [1, '#070b2a']]);
+      }
+    });
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('ae-on')) return;
   const c = document.getElementById('grain'), g = c.getContext('2d'), img = g.createImageData(c.width, c.height), d = img.data;
   let last = 0;
   const loop = (t) => {

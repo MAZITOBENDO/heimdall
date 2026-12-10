@@ -116,6 +116,10 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 #boot .vosd.l{left:clamp(20px,4vw,48px)}#boot .vosd.r{right:clamp(20px,4vw,48px)}
 #boot .vblink{animation:vblink 1s steps(1) infinite}@keyframes vblink{50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#boot>*,#boot .vband,#boot .vblink{animation:none}}
+/* Écran cathodique (analog-error.js) : l'écran d'ouverture est redessiné à travers le shader « Analog Error ». */
+#boot>.ae-out{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;display:block;animation:none}
+.ae-on #boot>:not(.vfx):not(.ae-out){filter:opacity(0);animation:none}
+.ae-on #boot .vscan,.ae-on #boot .vband,.ae-on #bootGrain{display:none}
 #boot .logo{width:clamp(260px,42vw,560px);height:auto;fill:currentColor}
 #boot .lab{font:500 12px var(--f-etiq);letter-spacing:.3em}
 #boot .track{width:min(360px,70vw);height:3px;background:rgba(255,255,255,.25);overflow:hidden}
@@ -336,6 +340,7 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
   </form>
 </dialog>
 
+<script src="analog-error.js"></script>
 <script>
 {
 const CAMS = [
@@ -1420,11 +1425,21 @@ addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !/i
 function bootWatch() {
   const el = $('boot'), t0 = performance.now();
   let done = false;
-  const end = () => { if (done) return; done = true; el.classList.add('off'); setTimeout(() => el.remove(), 800); SLOTS = 4; };
+  // Écran cathodique : le contenu de l'écran d'ouverture passe par l'effet « Analog Error » (sinon l'ancien effet CSS reste).
+  const AE = window.AnalogError;
+  const fx = AE && AE.start(el, {
+    minGap: 80,
+    skip: (n) => n.classList.contains('vfx'),
+    background: (ctx, w, h) => {
+      const m = getComputedStyle(document.documentElement).getPropertyValue('--main').trim() || '#1A6F95';
+      AE.radial(ctx, w, h, 0.5, 0.45, [[0, AE.mixHex(m, '#5a7cff', 0.85)], [0.55, AE.mixHex(m, m, 1)], [1, AE.mixHex(m, '#000000', 0.45)]]);
+    }
+  });
+  const end = () => { if (done) return; done = true; el.classList.add('off'); setTimeout(() => { el.remove(); if (fx) fx.stop(); }, 800); SLOTS = 4; };
   el.addEventListener('click', end);
   // Grain de la cassette, tant que l'écran d'ouverture est là
   const gc = $('bootGrain');
-  if (gc && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (gc && !fx && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const g = gc.getContext('2d'), img = g.createImageData(gc.width, gc.height), d = img.data; let last = 0;
     const noise = (t) => { if (done) return; if (t - last > 60) { last = t; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = Math.random() * 255 | 0; d[i + 3] = 255; } g.putImageData(img, 0, 0); } requestAnimationFrame(noise); };
     requestAnimationFrame(noise);
