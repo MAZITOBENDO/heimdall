@@ -79,11 +79,11 @@ button,input{font-family:inherit}
 #wall.small .msg,#wall.small .veil span{display:none}
 #wall.tiny .lbl,#wall.tiny .time,#wall.tiny .dot{display:none}
 /* Couleur du site : deux pastilles discrètes à gauche du zoom */
-#colors{position:absolute;right:calc(14px + 90px + 6px);bottom:14px;z-index:4;height:18px;display:flex;border:1px solid #fff;box-sizing:border-box}
+#colors{flex:none;height:18px;display:flex;border:1px solid #fff;box-sizing:border-box}
 #colors .sw{width:20px;height:100%;padding:0;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #colors .sw+.sw{border-left:1px solid #fff}
 #colors .sw[aria-pressed="true"]::after{content:'';width:4px;height:4px;border-radius:50%;background:#fff}
-#zoom{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--main)}
+#zoom{flex:none;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--main)}
 #zoom button{width:22px;height:16px;padding:0;display:flex;align-items:center;justify-content:center;background:#fff;border:0;cursor:pointer}
 #zoom button:hover{background:var(--light)}
 #zoom button:disabled{opacity:.3;cursor:default;background:#fff}
@@ -137,10 +137,6 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-direct
 .tools .menu .btn:hover,.tools .menu .btn:focus-visible{background:rgba(255,255,255,.14);outline:none}
 .menu[hidden]{display:none}
 /* Onglet MOTS-CLÉS : ouvert, il se prolonge dans la barre des mots clés (même fond) ; la croix au bout la replie */
-.kwTab{box-sizing:border-box;height:22px;margin:0;padding:1px 9px 0 calc(9px + .2em);display:flex;align-items:center;justify-content:center;color:#fff;border:0;background:transparent;font:700 10px/1 var(--f-etiq-b);letter-spacing:.2em;cursor:pointer}
-.kwClose{width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--ink);cursor:pointer;margin-left:4px}
-.kwClose:hover{color:var(--main)}
-header.kwoff .bar2{display:none}
 .tools{gap:8px}
 .sw{width:28px;height:28px;border:1px solid rgba(255,255,255,.5);cursor:pointer}
 .sw[aria-pressed="true"]{border:1px solid #fff}
@@ -150,16 +146,26 @@ header.kwoff .bar2{display:none}
 a.btn{text-decoration:none}
 /* Les trois boutons du bandeau : même taille, texte centré (le décalage gauche compense l'espacement après la dernière lettre). */
 .tools .btn{box-sizing:border-box;width:124px;height:28px;padding:0 0 0 .16em;display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap}
-.bar2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 14px;background:var(--light);color:var(--ink);border-bottom:1px solid var(--main)}
-#chips{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;flex:1 1 320px;min-width:0;padding:1px 0;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
 #chips::-webkit-scrollbar{display:none}
 .chip{flex:none}
-#q{height:26px;width:210px;padding:0 8px;border:1px solid var(--main);background:#fff;font-size:12px;color:var(--ink);outline-color:var(--main)}
 /* Mots clés : quatre angles qui encadrent le mot, au lieu d'un rectangle */
-.chip{min-height:26px;padding:0 9px 0 11px;color:var(--ink);border:0;background:linear-gradient(var(--main),var(--main)) 0 0/7px 1px,linear-gradient(var(--main),var(--main)) 0 0/1px 7px,linear-gradient(var(--main),var(--main)) 100% 0/7px 1px,linear-gradient(var(--main),var(--main)) 100% 0/1px 7px,linear-gradient(var(--main),var(--main)) 0 100%/7px 1px,linear-gradient(var(--main),var(--main)) 0 100%/1px 7px,linear-gradient(var(--main),var(--main)) 100% 100%/7px 1px,linear-gradient(var(--main),var(--main)) 100% 100%/1px 7px;background-repeat:no-repeat;font-weight:700;font-size:10px;letter-spacing:.16em;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--main);color:#fff}
-#count{margin-left:auto;font:11px var(--f-mach)}
-#hint{position:absolute;left:14px;bottom:14px;z-index:4;box-sizing:border-box;height:18px;display:flex;align-items:center;padding:0 6px;background:#fff;color:var(--ink);font:8px/1.4 var(--f-mach);letter-spacing:.04em;pointer-events:none}
+/* Pied de page : aide · mots-clés · couleurs · zoom, sur une ligne de 18 px */
+#foot{position:absolute;left:14px;right:14px;bottom:14px;z-index:4;display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+#foot>*{pointer-events:auto}
+#foot>#hint{pointer-events:none}
+#kw{flex:0 1 auto;min-width:0;margin:0 auto;box-sizing:border-box;height:18px;display:flex;align-items:stretch;background:#fff;border:1px solid var(--main);color:var(--ink)}
+#q{flex:none;box-sizing:border-box;width:150px;height:100%;padding:0 6px;border:0;border-right:1px solid var(--main);background:#fff;font:8px var(--f-mach);letter-spacing:.04em;color:var(--ink);outline:none}
+#q::placeholder{color:var(--ink);opacity:.55}
+#q:focus{background:var(--light)}
+#chips{display:flex;align-items:center;gap:7px;overflow-x:auto;scrollbar-width:none;flex:0 1 auto;min-width:0;padding:0 4px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;box-sizing:border-box;height:12px;padding:0 6px 0 calc(6px + .16em);display:flex;align-items:center;color:var(--ink);border:0;background:linear-gradient(var(--main),var(--main)) 0 0/4px 1px,linear-gradient(var(--main),var(--main)) 0 0/1px 4px,linear-gradient(var(--main),var(--main)) 100% 0/4px 1px,linear-gradient(var(--main),var(--main)) 100% 0/1px 4px,linear-gradient(var(--main),var(--main)) 0 100%/4px 1px,linear-gradient(var(--main),var(--main)) 0 100%/1px 4px,linear-gradient(var(--main),var(--main)) 100% 100%/4px 1px,linear-gradient(var(--main),var(--main)) 100% 100%/1px 4px;background-repeat:no-repeat;font-weight:700;font-size:8px;line-height:1;letter-spacing:.16em;cursor:pointer}
+.chip:hover{color:var(--main)}
+.chip[aria-pressed="true"]{background:var(--main);color:#fff}
+#count{flex:none;display:flex;align-items:center;padding:0 6px;border-left:1px solid var(--main);font:8px var(--f-mach);letter-spacing:.04em;white-space:nowrap}
+@media (max-width:900px){#foot>#hint,#kw>#count{display:none}#kw>#q{width:110px}}
+#hint{flex:none;box-sizing:border-box;height:18px;display:flex;align-items:center;padding:0 6px;background:#fff;color:var(--ink);font:8px/1.4 var(--f-mach);letter-spacing:.04em;pointer-events:none}
 #banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;max-width:min(640px,calc(100% - 28px));padding:10px 14px;background:#B8322A;color:#fff;font:12px/1.5 var(--f-mach);display:none}
 #empty{position:absolute;top:80px;left:0;right:0;bottom:0;z-index:3;display:none;align-items:center;justify-content:center;padding:24px;background:var(--main);color:#fff;font-size:14px;letter-spacing:.16em;text-align:center;pointer-events:none}
 
@@ -226,13 +232,12 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
   <div class="vfx vband"></div>
   <div class="vfx vvig"></div>
 </div>
-<header class="kwoff">
+<header>
   <div class="bar1">
     <div class="brand">
       <svg class="logo" viewBox="0 0 827.4 82.53" role="img" aria-label="HEIMDALL"><use href="#logo"/></svg>
     </div>
     <div class="tools">
-      <button class="kwTab" id="kwTab" type="button" aria-expanded="false" aria-controls="bar2">MOTS-CLÉS</button>
       <button class="burger" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
       <div class="menu" id="menu" hidden>
       <button class="btn solid" id="random">ALÉATOIRE</button>
@@ -243,21 +248,22 @@ dialog::backdrop{background:rgba(14,19,29,.6)}
       </div>
     </div>
   </div>
-  <div class="bar2" id="bar2">
-    <input id="q" type="search" aria-label="Mot clé" placeholder="ville, thème… puis Entrée" enterkeyhint="search" autocomplete="off">
-    <div id="chips" role="group" aria-label="Filtres de directs"></div>
-    <span id="count"></span>
-    <button class="kwClose" id="kwClose" type="button" aria-label="Masquer les mots-clés" title="Masquer les mots-clés"><svg width="10" height="10" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 1.5 L12.5 12.5 M12.5 1.5 L1.5 12.5" stroke="currentColor" stroke-width="1.6"/></svg></button>
-  </div>
 </header>
 
 <div id="empty"></div>
+<div id="foot">
 <div id="hint">DÉFILER POUR EXPLORER · PINCER OU CTRL + MOLETTE POUR ZOOMER · CLIQUER POUR OUVRIR</div>
+<div id="kw" role="search">
+  <input id="q" type="search" aria-label="Mot clé" placeholder="ville, thème… puis Entrée" enterkeyhint="search" autocomplete="off">
+  <div id="chips" role="group" aria-label="Filtres de directs"></div>
+  <span id="count"></span>
+</div>
 <div id="colors" role="group" aria-label="Couleur du site"><button class="sw" id="tBleu" type="button" style="background:#1A6F95" aria-label="Thème bleu" title="Bleu"></button><button class="sw" id="tVert" type="button" style="background:#1E7A52" aria-label="Thème vert" title="Vert"></button></div>
 <div id="zoom" role="group" aria-label="Zoom du mur">
   <button type="button" id="zOut" aria-label="Dézoomer" title="Dézoomer (−)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6 H11" style="stroke:var(--main)" stroke-width="2"/></svg></button>
   <output id="zVal" title="Revenir à 100 % (0)">100 %</output>
   <button type="button" id="zIn" aria-label="Zoomer" title="Zoomer (+)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6 H11 M6 1 V11" style="stroke:var(--main)" stroke-width="2"/></svg></button>
+</div>
 </div>
 <div id="banner" role="status"></div>
 
@@ -1368,13 +1374,6 @@ $('random').addEventListener('click', () => {
 $('center').addEventListener('click', centerView);
 $('refresh').addEventListener('click', () => { for (const k of Object.keys(cache)) cache[k].v = 0; store.set('heimdall-live-v3', cache); apiError = ''; $('banner').style.display = 'none'; if (mode.kind === 'yt') searchYT(mode.label, mode.query); else build(); });
 $('keyBtn').addEventListener('click', openKey);
-{ // Onglet MOTS-CLÉS : déplie / replie la barre (fermée à l arrivée)
-  const hd = document.querySelector('header'), tab = $('kwTab');
-  const setKw = (open) => { hd.classList.toggle('kwoff', !open); tab.setAttribute('aria-expanded', open); hhC = 0; render(); };
-  hd.classList.add('kwoff');
-  tab.addEventListener('click', () => setKw(hd.classList.contains('kwoff')));
-  $('kwClose').addEventListener('click', () => setKw(false));
-}
 { // Menu à trois barres
   const btn = $('menuBtn'), menu = $('menu');
   const setMenu = (open) => { menu.hidden = !open; btn.setAttribute('aria-expanded', open); };
