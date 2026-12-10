@@ -1139,6 +1139,7 @@ function centerView() { ox = Math.round(innerWidth / 2); oy = Math.round((innerH
 // et les bords se floutent ; l'effet suit la vitesse et retombe en douceur à l'arrêt.
 let lensS = 0, lensV = 0, lensQ = 0, lensT = 0, lensF = 1, lensOn = false;
 const lensOff = matchMedia('(prefers-reduced-motion: reduce)');
+function lensGain() { const c = innerWidth / (W0 * z), u = Math.min(1, Math.max(0, (c - 3) / 4)); return u * u * (3 - 2 * u); }
 function lensKick(a) { if (lensOff.matches || sel) return; lensV = Math.min(1, lensV + a); if (!lensQ) lensQ = requestAnimationFrame(lensStep); }
 function lensStep(now) {
   lensQ = 0;
@@ -1147,9 +1148,13 @@ function lensStep(now) {
   // Effet arrêté dès qu'il devient imperceptible (pas de calcul pour rien après le mouvement).
   const on = lensS > 0.02 || lensV > 0.02;
   if (on !== lensOn) { lensOn = on; wall.classList.toggle('lens', on); }
-  lensK = on ? 0.11 * lensS : 0;
-  lensF = on ? 1 - 0.03 * lensS : 1;
-  edgeBlur.style.opacity = on ? Math.min(1, lensS * 2).toFixed(3) : '0';
+  // La déformation est calculée case par case (chaque case penchée à plat) : juste quand les cases sont petites,
+  // fausse quand elles remplissent l'écran (cases qui se chevauchent, s'écartent, bougent). On l'efface donc
+  // en zoomant : pleine avec 7 cases ou plus en largeur, nulle à partir de 3.
+  const g = lensGain(), e = lensS * g;
+  lensK = on && g > 0 ? 0.11 * e : 0;
+  lensF = on && g > 0 ? 1 - 0.03 * e : 1;
+  edgeBlur.style.opacity = on ? Math.min(1, e * 2).toFixed(3) : '0';
   place(); bulge();
   if (on) lensQ = requestAnimationFrame(lensStep); else { lensS = lensV = 0; lensT = 0; }
 }
