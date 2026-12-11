@@ -1005,7 +1005,8 @@ function build() {
     Promise.allSettled(jobs).then(() => livePool()).then((pool) => {
       if (gen !== buildGen) return;
       let added = 0;
-      for (const v of pool) if ((!NO_YT || v.cam) && (all || match(textOf(v)))) if (addVid(v, 'DIRECT')) added++;
+      // Les webcams Windy (photos en accéléré, pas de vidéo) ne vont que dans les thèmes et les recherches, pas sur « Tout ».
+      for (const v of pool) if ((!NO_YT || v.cam) && (all ? !v.win : match(textOf(v)))) if (addVid(v, 'DIRECT')) added++;
       // Un direct YouTube, deux caméras vidéo, etc. : à l'écran, pas plus de directs YouTube que de lecteurs
       // (6), donc aucune case YouTube réduite à son image fixe.
       const yt = items.filter((it) => !it.d.cam), cm = items.filter((it) => it.d.cam);
